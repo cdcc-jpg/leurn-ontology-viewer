@@ -18,13 +18,13 @@ interface Triple {
 
 export function parseTurtle(content: string, defaultBase = 'http://example.org/ontology#'): Ontology {
   const triples: Triple[] = [];
-  const prefixes: Record<string, string> = {
+  const prefixes: Record<string, string> = Object.assign(Object.create(null), {
     rdf: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
     rdfs: 'http://www.w3.org/2000/01/rdf-schema#',
     owl: 'http://www.w3.org/2002/07/owl#',
     xsd: 'http://www.w3.org/2001/XMLSchema#',
     skos: 'http://www.w3.org/2004/02/skos/core#'
-  };
+  });
   let base = defaultBase;
 
   let pos = 0;
@@ -68,24 +68,33 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       const pfx = iri.substring(0, colon);
       const loc = iri.substring(colon + 1);
       if (pfx === '_' && loc) return iri; // bnode
-      if (prefixes[pfx] !== undefined) return prefixes[pfx] + loc;
+      if (Object.prototype.hasOwnProperty.call(prefixes, pfx)) return prefixes[pfx] + loc;
     }
     return base + iri;
   }
 
   function parseIriOrPName(): string {
+    if (pos >= content.length) {
+      throw new Error(`Unexpected end of input while parsing IRI or prefixed name at ${pos}`);
+    }
     if (content[pos] === '<') {
       const start = pos;
       pos++;
-      while (content[pos] !== '>') pos++;
+      while (pos < content.length && content[pos] !== '>') pos++;
+      if (pos >= content.length || content[pos] !== '>') {
+        throw new Error(`Unterminated IRI reference starting at ${start}`);
+      }
       pos++;
       return resolveIri(content.substring(start, pos));
     } else {
-      let str = '';
-      while (pos < content.length && !/[\s;,\.\[\]\(\)<>]/.test(content[pos])) {
-        str += content[pos++];
+      const start = pos;
+      while (pos < content.length && !/[\s;,\.\[\]\(\)<>{}]/.test(content[pos])) {
+        pos++;
       }
-      return resolveIri(str);
+      if (pos === start) {
+        throw new Error(`Unexpected token '${content[pos] ?? 'EOF'}' at position ${pos}`);
+      }
+      return resolveIri(content.substring(start, pos));
     }
   }
 
@@ -111,6 +120,9 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       }
       if (content[pos] === '\\') {
         pos++;
+        if (pos >= content.length) {
+          throw new Error(`Unterminated escape sequence in string literal at ${pos}`);
+        }
         val += content[pos++];
       } else {
         val += content[pos++];
@@ -118,11 +130,11 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
     }
 
     let lang, datatype;
-    if (content[pos] === '@') {
+    if (pos < content.length && content[pos] === '@') {
       pos++;
       lang = '';
       while (pos < content.length && /[a-zA-Z0-9-]/.test(content[pos])) lang += content[pos++];
-    } else if (content.startsWith('^^', pos)) {
+    } else if (pos < content.length && content.startsWith('^^', pos)) {
       pos += 2;
       datatype = parseIriOrPName();
     }
@@ -130,59 +142,75 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
   }
 
   function parseNode(): string | { val: string; type: 'literal'; lang?: string; datatype?: string } {
+    if (pos >= content.length) {
+      throw new Error(`Unexpected end of input while parsing node at ${pos}`);
+    }
+    const startPos = pos;
+    let result: string | { val: string; type: 'literal'; lang?: string; datatype?: string };
     if (content[pos] === '"' || content[pos] === "'") {
-      return parseLiteral();
+      result = parseLiteral();
     } else if (content[pos] === '[') {
       pos++;
       skipWs();
       const bnode = getBNode();
-      if (content[pos] === ']') {
+      if (pos < content.length && content[pos] === ']') {
         pos++;
         return bnode;
       }
       parsePredicateObjectList(bnode);
       skipWs();
       expect(']');
-      return bnode;
+      result = bnode;
     } else if (content[pos] === '(') {
       pos++;
       skipWs();
-      let elements = [];
-      while (content[pos] !== ')') {
+      const elements = [];
+      while (pos < content.length && content[pos] !== ')') {
+        const before = pos;
         elements.push(parseNode());
+        if (pos === before) {
+          throw new Error(`Parser failed to advance inside collection at ${pos}`);
+        }
         skipWs();
+      }
+      if (pos >= content.length || content[pos] !== ')') {
+        throw new Error(`Unterminated collection starting at ${startPos}`);
       }
       pos++;
       if (elements.length === 0) return resolveIri('rdf:nil');
-      
-      let firstBnode = getBNode();
+
+      const firstBnode = getBNode();
       let curr = firstBnode;
       for (let i = 0; i < elements.length; i++) {
         const el = elements[i];
         addTriple(curr, resolveIri('rdf:first'), el);
         if (i < elements.length - 1) {
-          let next = getBNode();
+          const next = getBNode();
           addTriple(curr, resolveIri('rdf:rest'), next);
           curr = next;
         } else {
           addTriple(curr, resolveIri('rdf:rest'), resolveIri('rdf:nil'));
         }
       }
-      return firstBnode;
+      result = firstBnode;
     } else if (/[-+0-9]/.test(content[pos])) {
       // number literal
       let str = '';
       while (pos < content.length && /[-+0-9.eE]/.test(content[pos])) {
         str += content[pos++];
       }
-      return { val: str, type: 'literal', datatype: resolveIri('xsd:decimal') };
+      result = { val: str, type: 'literal', datatype: resolveIri('xsd:decimal') };
     } else if (content.startsWith('true', pos) || content.startsWith('false', pos)) {
-      let str = content.startsWith('true', pos) ? 'true' : 'false';
+      const str = content.startsWith('true', pos) ? 'true' : 'false';
       pos += str.length;
-      return { val: str, type: 'literal', datatype: resolveIri('xsd:boolean') };
+      result = { val: str, type: 'literal', datatype: resolveIri('xsd:boolean') };
     } else {
-      return parseIriOrPName();
+      result = parseIriOrPName();
     }
+    if (pos === startPos) {
+      throw new Error(`Unexpected token '${content[pos] ?? 'EOF'}' at position ${pos}`);
+    }
+    return result;
   }
 
   function addTriple(s: string, p: string, o: string | { val: string; type: 'literal'; lang?: string; datatype?: string }) {
@@ -197,23 +225,28 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
   function parsePredicateObjectList(subject: string) {
     while (pos < content.length) {
       skipWs();
-      if (content[pos] === '.' || content[pos] === ']' || content[pos] === '}') break;
-      
+      if (pos >= content.length || content[pos] === '.' || content[pos] === ']' || content[pos] === '}') break;
+
+      const predStart = pos;
       let predicate;
-      if (content[pos] === 'a' && /\s/.test(content[pos+1])) {
+      if (content[pos] === 'a' && pos + 1 < content.length && /\s/.test(content[pos + 1])) {
         predicate = resolveIri('rdf:type');
         pos++;
       } else {
         predicate = parseIriOrPName();
       }
-      
-      while (true) {
+
+      while (pos < content.length) {
         skipWs();
-        let object = parseNode();
+        const objStart = pos;
+        const object = parseNode();
+        if (pos === objStart) {
+          throw new Error(`Parser failed to advance while parsing object at ${pos}`);
+        }
         addTriple(subject, predicate, object);
-        
+
         skipWs();
-        if (content[pos] === ',') {
+        if (pos < content.length && content[pos] === ',') {
           pos++;
           continue;
         } else {
@@ -221,7 +254,10 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
         }
       }
       skipWs();
-      if (content[pos] === ';') {
+      if (pos === predStart) {
+        throw new Error(`Parser failed to advance inside predicate-object list at ${pos}`);
+      }
+      if (pos < content.length && content[pos] === ';') {
         pos++;
         continue;
       } else {
@@ -245,14 +281,17 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       const isAt = peek('@');
       if (isAt) pos += 7; else pos += 6;
       skipWs();
-      let pfx = readUntil(':');
+      const pfx = readUntil(':');
+      if (pos >= content.length || content[pos] !== ':') {
+        throw new Error(`Expected ':' in prefix declaration at ${pos}`);
+      }
       pos++; // skip ':'
       skipWs();
       let uri = parseIriOrPName();
       if (uri.startsWith('<') && uri.endsWith('>')) uri = uri.slice(1, -1);
       prefixes[pfx] = uri;
       skipWs();
-      if (isAt && content[pos] === '.') pos++;
+      if (isAt && pos < content.length && content[pos] === '.') pos++;
     } else if (peek('@base') || peek('BASE') || peek('base')) {
       const isAt = peek('@');
       if (isAt) pos += 5; else pos += 4;
@@ -260,14 +299,39 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       base = parseIriOrPName();
       if (base.startsWith('<') && base.endsWith('>')) base = base.slice(1, -1);
       skipWs();
-      if (isAt && content[pos] === '.') pos++;
+      if (isAt && pos < content.length && content[pos] === '.') pos++;
     } else {
-      let subject = parseNode() as string;
+      const stmtStart = pos;
+      const subject = parseNode() as string;
       parsePredicateObjectList(subject);
       skipWs();
-      if (content[pos] === '.') pos++;
+      if (pos < content.length && content[pos] === '.') pos++;
+      if (pos === stmtStart) {
+        throw new Error(`Unexpected token '${content[pos] ?? 'EOF'}' at position ${pos}`);
+      }
     }
   }
+
+  // Index triples by subject once to avoid O(N^2) scans during axiom extraction
+  const triplesBySubject = new Map<string, Triple[]>();
+  const skosBroaderIri = prefixes.skos + 'broader';
+  const skosNarrowerIri = prefixes.skos + 'narrower';
+  const skosHierarchyNodes = new Set<string>();
+  for (const t of triples) {
+    let bucket = triplesBySubject.get(t.s);
+    if (!bucket) {
+      bucket = [];
+      triplesBySubject.set(t.s, bucket);
+    }
+    bucket.push(t);
+    if (t.p === skosBroaderIri || t.p === skosNarrowerIri) {
+      skosHierarchyNodes.add(t.s);
+      skosHierarchyNodes.add(t.o);
+    }
+  }
+  const getSubjectTriples = (s: string): Triple[] => triplesBySubject.get(s) ?? [];
+  const findSubjectTriple = (s: string, p: string): Triple | undefined =>
+    triplesBySubject.get(s)?.find((tr) => tr.p === p);
 
   // Determine ontology IRI from triples (first rdf:type owl:Ontology)
   let ontologyIri = base;
@@ -289,13 +353,18 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
   }
 
   function getList(head: string): string[] {
-    let list: string[] = [];
-    let curr = head;
-    while (curr && curr !== prefixes.rdf + 'nil') {
-      let first = triples.find(t => t.s === curr && t.p === prefixes.rdf + 'first');
+    const list: string[] = [];
+    const visited = new Set<string>();
+    const rdfFirst = prefixes.rdf + 'first';
+    const rdfRest = prefixes.rdf + 'rest';
+    const rdfNil = prefixes.rdf + 'nil';
+    let curr: string | undefined = head;
+    while (curr && curr !== rdfNil && !visited.has(curr)) {
+      visited.add(curr);
+      const first = findSubjectTriple(curr, rdfFirst);
       if (first) list.push(first.o);
-      let rest = triples.find(t => t.s === curr && t.p === prefixes.rdf + 'rest');
-      curr = rest ? rest.o : prefixes.rdf + 'nil';
+      const rest = findSubjectTriple(curr, rdfRest);
+      curr = rest ? rest.o : rdfNil;
     }
     return list;
   }
@@ -334,10 +403,7 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
         if (!ontology.hasEntity(prefixes.skos + 'Concept')) {
           recordEntityType(prefixes.skos + 'Concept', 'Class');
         }
-        const hasBroaderOrNarrower = triples.some(
-          tr => (tr.p === prefixes.skos + 'broader' || tr.p === prefixes.skos + 'narrower') &&
-                (tr.s === t.s || tr.o === t.s)
-        );
+        const hasBroaderOrNarrower = skosHierarchyNodes.has(t.s);
         if (hasBroaderOrNarrower || ontology.hasClass(t.s)) {
           recordEntityType(t.s, 'Class');
         } else {
@@ -394,12 +460,11 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
 
   const isDatatypeNode = (node: string): boolean => {
     if (node.startsWith('_:')) {
-      return triples.some(
+      return getSubjectTriples(node).some(
         tr =>
-          tr.s === node &&
-          ((tr.p === prefixes.rdf + 'type' && tr.o === prefixes.rdfs + 'Datatype') ||
-            tr.p === prefixes.owl + 'onDatatype' ||
-            tr.p === prefixes.owl + 'withRestrictions')
+          (tr.p === prefixes.rdf + 'type' && tr.o === prefixes.rdfs + 'Datatype') ||
+          tr.p === prefixes.owl + 'onDatatype' ||
+          tr.p === prefixes.owl + 'withRestrictions'
       );
     }
     return (
@@ -424,7 +489,7 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
     ) {
       recordEntityType(t.s, 'DataProperty');
     } else if (t.s.startsWith('_:') && t.p === prefixes.owl + 'onProperty' && !isBuiltInVocab(t.o)) {
-      const rProps = triples.filter(tr => tr.s === t.s);
+      const rProps = getSubjectTriples(t.s);
       const hasDataSignature = rProps.some(
         tr =>
           tr.p === prefixes.owl + 'onDataRange' ||
@@ -467,12 +532,12 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
   const isDataProperty = (iri: string): boolean =>
     Boolean(entityTypes.get(iri)?.has('DataProperty') || ontology.hasDataProperty(iri));
 
-  const xsdFacetPreds: Record<string, DatatypeFacetKind> = {
+  const xsdFacetPreds: Record<string, DatatypeFacetKind> = Object.assign(Object.create(null), {
     [prefixes.xsd + 'minInclusive']: 'minInclusive',
     [prefixes.xsd + 'maxInclusive']: 'maxInclusive',
     [prefixes.xsd + 'minExclusive']: 'minExclusive',
     [prefixes.xsd + 'maxExclusive']: 'maxExclusive',
-  };
+  });
 
   function parseDataRangeNode(node: string): { datatype: string; facets?: DatatypeFacet[] } | null {
     if (!node.startsWith('_:')) {
@@ -482,7 +547,7 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       return null;
     }
 
-    const bProps = triples.filter(t => t.s === node);
+    const bProps = getSubjectTriples(node);
     const bType = bProps.find(t => t.p === prefixes.rdf + 'type')?.o;
     const onDt = bProps.find(t => t.p === prefixes.owl + 'onDatatype')?.o;
     const withRestr = bProps.find(t => t.p === prefixes.owl + 'withRestrictions')?.o;
@@ -495,9 +560,11 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
     if (withRestr) {
       const facetNodes = getList(withRestr);
       for (const fNode of facetNodes) {
-        const fTriples = triples.filter(t => t.s === fNode);
+        const fTriples = getSubjectTriples(fNode);
         for (const ft of fTriples) {
-          const kind = xsdFacetPreds[ft.p];
+          const kind = Object.prototype.hasOwnProperty.call(xsdFacetPreds, ft.p)
+            ? xsdFacetPreds[ft.p]
+            : undefined;
           if (kind) {
             const lit: Literal = {
               value: ft.o,
@@ -522,7 +589,7 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
       return { type: 'Class', iri: node };
     }
 
-    const props = triples.filter(t => t.s === node);
+    const props = getSubjectTriples(node);
     const type = props.find(t => t.p === prefixes.rdf + 'type')?.o;
     const onProp = props.find(t => t.p === prefixes.owl + 'onProperty')?.o;
 
@@ -847,7 +914,7 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
         } as any);
       }
     } else if (t.p === prefixes.rdf + 'type' && t.o === prefixes.owl + 'AllDisjointClasses') {
-      const membersNode = triples.find(tr => tr.s === t.s && tr.p === prefixes.owl + 'members')?.o;
+      const membersNode = findSubjectTriple(t.s, prefixes.owl + 'members')?.o;
       if (membersNode) {
         const members = getList(membersNode);
         if (members.length >= 2) {
@@ -858,10 +925,10 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
         }
       }
     } else if (t.p === prefixes.rdf + 'type' && t.o === prefixes.owl + 'NegativePropertyAssertion') {
-      const source = triples.find(tr => tr.s === t.s && tr.p === prefixes.owl + 'sourceIndividual')?.o;
-      const prop = triples.find(tr => tr.s === t.s && tr.p === prefixes.owl + 'assertionProperty')?.o;
-      const targetInd = triples.find(tr => tr.s === t.s && tr.p === prefixes.owl + 'targetIndividual')?.o;
-      const targetValTriple = triples.find(tr => tr.s === t.s && tr.p === prefixes.owl + 'targetValue');
+      const source = findSubjectTriple(t.s, prefixes.owl + 'sourceIndividual')?.o;
+      const prop = findSubjectTriple(t.s, prefixes.owl + 'assertionProperty')?.o;
+      const targetInd = findSubjectTriple(t.s, prefixes.owl + 'targetIndividual')?.o;
+      const targetValTriple = findSubjectTriple(t.s, prefixes.owl + 'targetValue');
       if (source && prop && targetValTriple) {
         if (!isBuiltInVocab(source) && !ontology.hasEntity(source)) {
           recordEntityType(source, 'NamedIndividual');
@@ -1027,11 +1094,11 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
   const reifiedNodes = triples.filter(t => t.p === prefixes.rdf + 'type' && (t.o === prefixes.owl + 'Axiom' || t.o === prefixes.owl + 'Annotation'));
   
   for (const reified of reifiedNodes) {
-    const s = triples.find(t => t.s === reified.s && t.p === prefixes.owl + 'annotatedSource')?.o;
-    const p = triples.find(t => t.s === reified.s && t.p === prefixes.owl + 'annotatedProperty')?.o;
-    const o = triples.find(t => t.s === reified.s && t.p === prefixes.owl + 'annotatedTarget')?.o;
+    const s = findSubjectTriple(reified.s, prefixes.owl + 'annotatedSource')?.o;
+    const p = findSubjectTriple(reified.s, prefixes.owl + 'annotatedProperty')?.o;
+    const o = findSubjectTriple(reified.s, prefixes.owl + 'annotatedTarget')?.o;
     if (!s || !p || !o) continue;
-    
+
     // Find matching axiom
     const allAxioms = ontology.getAxioms();
     const matchingAxiom = allAxioms.find(ax => {
@@ -1047,10 +1114,10 @@ export function parseTurtle(content: string, defaultBase = 'http://example.org/o
 
     if (matchingAxiom) {
       // Find all annotation properties on this reified node
-      const annProps = triples.filter(t => t.s === reified.s && 
-        t.p !== prefixes.rdf + 'type' && 
-        t.p !== prefixes.owl + 'annotatedSource' && 
-        t.p !== prefixes.owl + 'annotatedProperty' && 
+      const annProps = getSubjectTriples(reified.s).filter(t =>
+        t.p !== prefixes.rdf + 'type' &&
+        t.p !== prefixes.owl + 'annotatedSource' &&
+        t.p !== prefixes.owl + 'annotatedProperty' &&
         t.p !== prefixes.owl + 'annotatedTarget');
         
       for (const ann of annProps) {

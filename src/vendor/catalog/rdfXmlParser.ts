@@ -98,6 +98,7 @@ const XSD_FACET_PREDS: Readonly<Record<string, DatatypeFacetKind>> = {
   [XSD_NS + 'maxExclusive']: 'maxExclusive',
 };
 
+const MAX_DEPTH = 256;
 const MAX_ENTITY_DECLS = 256;
 const MAX_ENTITY_EXPANSION_DEPTH = 6;
 const MAX_ENTITY_EXPANSION_CHARS = 250_000;
@@ -183,7 +184,9 @@ function decodeEntities(
         if (depth > 0) consumeEntityBudget(budget, out.length);
         return out;
       }
-      const predefined = PREDEFINED_ENTITIES[ref];
+      const predefined = Object.prototype.hasOwnProperty.call(PREDEFINED_ENTITIES, ref)
+        ? PREDEFINED_ENTITIES[ref]
+        : undefined;
       if (predefined !== undefined) {
         if (depth > 0) consumeEntityBudget(budget, predefined.length);
         return predefined;
@@ -420,11 +423,14 @@ function parseXmlDocument(input: string): ParsedXmlDocument {
     return src.slice(start, pos);
   }
 
-  function parseElement(): XmlElementNode {
+  function parseElement(depth = 0): XmlElementNode {
+    if (depth > MAX_DEPTH) {
+      throw new Error(`Malformed XML: maximum nesting depth (${MAX_DEPTH}) exceeded.`);
+    }
     // Assumes src[pos] === '<'
     pos++;
     const rawTag = readName();
-    const attrs: Record<string, string> = {};
+    const attrs: Record<string, string> = Object.create(null);
 
     while (pos < len) {
       skipWs();
@@ -528,7 +534,7 @@ function parseXmlDocument(input: string): ParsedXmlDocument {
         skipPi();
         continue;
       }
-      children.push(parseElement());
+      children.push(parseElement(depth + 1));
     }
 
     throw new Error(`Malformed XML: unclosed element <${rawTag}>`);
@@ -627,8 +633,12 @@ function resolveNamespacesAndBase(
   node: XmlElementNode,
   parentNs: Map<string, string>,
   parentDefaultNs: string,
-  parentBase: string
+  parentBase: string,
+  depth = 0
 ): void {
+  if (depth > MAX_DEPTH) {
+    throw new Error(`Malformed XML: maximum nesting depth (${MAX_DEPTH}) exceeded.`);
+  }
   let nsMap = parentNs;
   let defaultNs = parentDefaultNs;
   let cloned = false;
@@ -661,7 +671,7 @@ function resolveNamespacesAndBase(
 
   for (const child of node.children) {
     if (child.kind === 'element') {
-      resolveNamespacesAndBase(child, nsMap, defaultNs, base);
+      resolveNamespacesAndBase(child, nsMap, defaultNs, base, depth + 1);
     }
   }
 }
@@ -838,13 +848,16 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
 
   // Index blank-node definitions carrying rdf:nodeID
   const nodeIdMap = new Map<string, XmlElementNode>();
-  const indexNodeIds = (el: XmlElementNode): void => {
+  const indexNodeIds = (el: XmlElementNode, depth = 0): void => {
+    if (depth > MAX_DEPTH) {
+      throw new Error(`Malformed XML: maximum nesting depth (${MAX_DEPTH}) exceeded.`);
+    }
     const nid = getRdfAttr(el, 'nodeID');
     if (nid && !nodeIdMap.has(nid)) {
       nodeIdMap.set(nid, el);
     }
     for (const ch of elementChildren(el)) {
-      indexNodeIds(ch);
+      indexNodeIds(ch, depth + 1);
     }
   };
   for (const el of topElements) {
@@ -1133,14 +1146,21 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
     };
   };
 
-  const parseClassExpression = (el: XmlElementNode, visited = new Set<string>()): ClassExpression | null => {
+  const parseClassExpression = (
+    el: XmlElementNode,
+    visited = new Set<string>(),
+    depth = 0
+  ): ClassExpression | null => {
+    if (depth > MAX_DEPTH) {
+      throw new Error(`Invalid RDF/XML: maximum class expression nesting depth (${MAX_DEPTH}) exceeded.`);
+    }
     // Follow rdf:nodeID references safely
     const nodeId = getRdfAttr(el, 'nodeID');
     const children = elementChildren(el);
     if (nodeId && children.length === 0 && nodeIdMap.has(nodeId) && !visited.has(nodeId)) {
       const nextVisited = new Set(visited);
       nextVisited.add(nodeId);
-      return parseClassExpression(nodeIdMap.get(nodeId)!, nextVisited);
+      return parseClassExpression(nodeIdMap.get(nodeId)!, nextVisited, depth + 1);
     }
 
     const onPropEl = children.find((c) => c.iri === OWL_NS + 'onProperty');
@@ -1173,7 +1193,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
               ...(dr?.facets ? { facets: dr.facets } : {}),
             };
           }
-          const fillerExpr = parseClassExpression(inner, visited);
+          const fillerExpr = parseClassExpression(inner, visited, depth + 1);
           if (fillerExpr) {
             return { type: 'ObjectSomeValuesFrom', property: propIri, filler: fillerExpr };
           }
@@ -1200,7 +1220,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
               ...(dr?.facets ? { facets: dr.facets } : {}),
             };
           }
-          const fillerExpr = parseClassExpression(inner, visited);
+          const fillerExpr = parseClassExpression(inner, visited, depth + 1);
           if (fillerExpr) {
             return { type: 'ObjectAllValuesFrom', property: propIri, filler: fillerExpr };
           }
@@ -1244,7 +1264,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
         } else {
           const inner = elementChildren(onClassEl)[0];
           if (inner) {
-            objFiller = parseClassExpression(inner, visited) ?? undefined;
+            objFiller = parseClassExpression(inner, visited, depth + 1) ?? undefined;
           }
         }
       }
@@ -1340,7 +1360,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
     const interEl = children.find((c) => c.iri === OWL_NS + 'intersectionOf');
     if (interEl) {
       const operands = getCollectionItems(interEl)
-        .map((item) => parseClassExpression(item, visited))
+        .map((item) => parseClassExpression(item, visited, depth + 1))
         .filter((x): x is ClassExpression => x !== null);
       return { type: 'ObjectIntersectionOf', operands };
     }
@@ -1348,7 +1368,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
     const unionEl = children.find((c) => c.iri === OWL_NS + 'unionOf');
     if (unionEl) {
       const operands = getCollectionItems(unionEl)
-        .map((item) => parseClassExpression(item, visited))
+        .map((item) => parseClassExpression(item, visited, depth + 1))
         .filter((x): x is ClassExpression => x !== null);
       return { type: 'ObjectUnionOf', operands };
     }
@@ -1361,7 +1381,7 @@ export function parseRdfXml(content: string, defaultIri = 'http://example.org/on
       }
       const inner = elementChildren(compEl)[0];
       if (inner) {
-        const op = parseClassExpression(inner, visited);
+        const op = parseClassExpression(inner, visited, depth + 1);
         if (op) return { type: 'ObjectComplementOf', operand: op };
       }
     }

@@ -319,9 +319,10 @@ export function parseJsonLd(
     throw new Error('Invalid JSON-LD syntax: root value must be a JSON object or array.');
   }
 
+  const MAX_DEPTH = 256;
   const ontology = new Ontology(defaultBase);
-  const prefixes: Record<string, string> = { ...COMMON_PREFIXES };
-  const termDefs: Record<string, TermDef> = { ...STANDARD_TERM_ALIASES };
+  const prefixes: Record<string, string> = Object.assign(Object.create(null), COMMON_PREFIXES);
+  const termDefs: Record<string, TermDef> = Object.assign(Object.create(null), STANDARD_TERM_ALIASES);
   let base = defaultBase;
   let vocab: string | undefined;
 
@@ -376,7 +377,7 @@ export function parseJsonLd(
       return raw;
     }
 
-    if (!seen.has(raw) && termDefs[raw]) {
+    if (!seen.has(raw) && Object.prototype.hasOwnProperty.call(termDefs, raw) && termDefs[raw]) {
       seen.add(raw);
       return expandTerm(termDefs[raw].id, allowVocab, seen);
     }
@@ -388,7 +389,7 @@ export function parseJsonLd(
       if (pfx === '_') {
         return raw;
       }
-      if (!local.startsWith('//') && prefixes[pfx] !== undefined) {
+      if (!local.startsWith('//') && Object.prototype.hasOwnProperty.call(prefixes, pfx)) {
         return `${prefixes[pfx]}${local}`;
       }
       // Treat unknown schemes like urn: or custom schemes with care
@@ -441,26 +442,43 @@ export function parseJsonLd(
   const mergeNodeIntoIndex = (id: string, source: JsonObject): void => {
     const existing = nodeIndex.get(id);
     if (!existing) {
-      nodeIndex.set(id, { ...source });
+      const copy: JsonObject = Object.create(null);
+      for (const [k, v] of Object.entries(source)) {
+        copy[k] = Array.isArray(v) ? [...v] : v;
+      }
+      nodeIndex.set(id, copy);
       return;
     }
     for (const [key, val] of Object.entries(source)) {
       if (key === '@id' || key === '@context') continue;
       const prev = existing[key];
       if (prev === undefined) {
-        existing[key] = val;
+        existing[key] = Array.isArray(val) ? [...val] : val;
+      } else if (Array.isArray(prev)) {
+        if (Array.isArray(val)) {
+          prev.push(...val);
+        } else if (val !== null) {
+          prev.push(val);
+        }
       } else {
-        const prevArr = toArray(prev);
-        const nextArr = toArray(val);
-        existing[key] = [...prevArr, ...nextArr];
+        const merged: JsonValue[] = prev === null ? [] : [prev];
+        if (Array.isArray(val)) {
+          merged.push(...val);
+        } else if (val !== null) {
+          merged.push(val);
+        }
+        existing[key] = merged;
       }
     }
   };
 
-  const collectIndexedNodes = (value: JsonValue, isTopLevel = false): void => {
+  const collectIndexedNodes = (value: JsonValue, isTopLevel = false, depth = 0): void => {
+    if (depth > MAX_DEPTH) {
+      throw new Error(`Invalid JSON-LD: maximum nesting depth (${MAX_DEPTH}) exceeded.`);
+    }
     if (Array.isArray(value)) {
       for (const item of value) {
-        collectIndexedNodes(item, false);
+        collectIndexedNodes(item, false, depth + 1);
       }
       return;
     }
@@ -481,7 +499,7 @@ export function parseJsonLd(
 
     for (const [key, val] of Object.entries(value)) {
       if (key === '@id' || key === '@context' || key === '@type') continue;
-      collectIndexedNodes(val, false);
+      collectIndexedNodes(val, false, depth + 1);
     }
   };
 

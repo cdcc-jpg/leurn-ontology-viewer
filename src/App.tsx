@@ -1183,6 +1183,7 @@ export const App: React.FC = () => {
           ontology={ontology}
           onSelectEntity={(iri, type) => handleNavigateToEntity(iri, type)}
           actions={paletteActions}
+          persistRecents={false}
         />
       )}
 

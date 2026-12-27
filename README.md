@@ -64,6 +64,10 @@ The included GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) type
 
 To serve the viewer on a custom domain such as `viewer.leurn.co`, configure a DNS record of `CNAME viewer -> cdcc-jpg.github.io`, enable **Enforce HTTPS** in the repository's GitHub Pages settings, and keep `public/CNAME` containing `viewer.leurn.co` so every build preserves the domain binding.
 
+## Attribution & Third-Party Licences
+
+Third-party ontology attributions (BFO 2020, IAO, and IES4) and bundled runtime dependency licences are documented in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
 ## Licence
 
 MIT Licence. Copyright (c) 2026 Leurn Ltd.

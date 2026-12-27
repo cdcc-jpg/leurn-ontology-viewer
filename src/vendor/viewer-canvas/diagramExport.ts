@@ -36,15 +36,25 @@ function exportLiteralText(val: string | Literal): string {
   return typeof val === 'string' ? val : val.value;
 }
 
-function escapeCsvField(raw: string): string {
-  if (/[",\r\n]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
+export function escapeCsvField(raw: string): string {
+  const safe = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return raw;
+  return safe;
+}
+
+function escapeMarkdownText(raw: string): string {
+  return raw
+    .replace(/\r?\n/g, ' ')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`/g, '&#96;')
+    .trim();
 }
 
 function escapeMarkdownCell(raw: string): string {
-  return raw.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim();
+  return escapeMarkdownText(raw).replace(/\|/g, '\\|');
 }
 
 export interface CleanDiagramSvgOptions {
@@ -69,7 +79,11 @@ function truncateText(raw: string, maxChars: number): string {
 }
 
 function escapeMermaidLabel(raw: string): string {
-  return raw.replace(/"/g, "'").replace(/\r?\n/g, ' ').replace(/[<>]/g, '').trim();
+  return raw
+    .replace(/"/g, "'")
+    .replace(/\r?\n/g, ' ')
+    .replace(/[<>\[\](){}|%;]/g, '')
+    .trim();
 }
 
 function nodeSigilKind(node: GraphNode): PriorySigilKind {
@@ -429,11 +443,20 @@ export async function exportSvgToPngBlob(svgMarkup: string, scale = 2): Promise<
     throw new Error('exportSvgToPngBlob requires a browser DOM environment.');
   }
 
+  const MAX_DIM = 8192;
+  const MAX_PIXELS = 33_554_432;
   const widthMatch = /width="(\d+(?:\.\d+)?)"/.exec(svgMarkup);
   const heightMatch = /height="(\d+(?:\.\d+)?)"/.exec(svgMarkup);
-  const baseWidth = widthMatch ? Math.ceil(Number(widthMatch[1])) : 1200;
-  const baseHeight = heightMatch ? Math.ceil(Number(heightMatch[1])) : 800;
+  const baseWidth = Math.max(1, widthMatch ? Math.ceil(Number(widthMatch[1])) : 1200);
+  const baseHeight = Math.max(1, heightMatch ? Math.ceil(Number(heightMatch[1])) : 800);
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 2;
+  let effectiveScale = safeScale * Math.min(1, MAX_DIM / (baseWidth * safeScale), MAX_DIM / (baseHeight * safeScale));
+  const projectedPixels = baseWidth * effectiveScale * (baseHeight * effectiveScale);
+  if (projectedPixels > MAX_PIXELS) {
+    effectiveScale *= Math.sqrt(MAX_PIXELS / projectedPixels);
+  }
+  const canvasWidth = Math.max(1, Math.min(MAX_DIM, Math.floor(baseWidth * effectiveScale)));
+  const canvasHeight = Math.max(1, Math.min(MAX_DIM, Math.floor(baseHeight * effectiveScale)));
 
   const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
   const objectUrl = URL.createObjectURL(svgBlob);
@@ -447,14 +470,14 @@ export async function exportSvgToPngBlob(svgMarkup: string, scale = 2): Promise<
     });
 
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(baseWidth * safeScale));
-    canvas.height = Math.max(1, Math.round(baseHeight * safeScale));
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Failed to acquire 2D canvas rendering context.');
     }
 
-    ctx.scale(safeScale, safeScale);
+    ctx.scale(effectiveScale, effectiveScale);
     ctx.drawImage(img, 0, 0, baseWidth, baseHeight);
 
     return await new Promise<Blob>((resolve, reject) => {
@@ -671,10 +694,10 @@ export function generateOntologyMarkdownSummary(
         : 'Ontology Summary';
 
   const lines: string[] = [];
-  lines.push(`# ${heading}`);
+  lines.push(`# ${escapeMarkdownText(heading)}`);
   lines.push('');
-  lines.push(`- **Ontology IRI:** \`${ontology.iri || 'urn:unnamed'}\``);
-  lines.push(`- **DL Expressivity:** \`${metrics.expressivity}\``);
+  lines.push(`- **Ontology IRI:** \`${escapeMarkdownText(ontology.iri || 'urn:unnamed')}\``);
+  lines.push(`- **DL Expressivity:** \`${escapeMarkdownText(metrics.expressivity)}\``);
   lines.push(
     `- **Definition Coverage:** ${definedCount} / ${totalCount} (${coveragePct}%)`
   );
@@ -692,7 +715,7 @@ export function generateOntologyMarkdownSummary(
     lines.push('| Prefix | Namespace IRI |');
     lines.push('| --- | --- |');
     for (const [pfx, ns] of prefixEntries) {
-      lines.push(`| \`${pfx || ':'}\` | \`${escapeMarkdownCell(ns)}\` |`);
+      lines.push(`| \`${escapeMarkdownCell(pfx || ':')}\` | \`${escapeMarkdownCell(ns)}\` |`);
     }
     lines.push('');
   }
@@ -707,8 +730,8 @@ export function generateOntologyMarkdownSummary(
   } else {
     for (const cls of classes) {
       const label = escapeMarkdownCell(exportEntityLabel(ontology, cls.iri));
-      const curie = formatCurie(prefixes, cls.iri).curie;
-      const category = getBfoCategory(cls.iri, false, 'Class', ontology);
+      const curie = escapeMarkdownCell(formatCurie(prefixes, cls.iri).curie);
+      const category = escapeMarkdownCell(getBfoCategory(cls.iri, false, 'Class', ontology));
       const def = escapeMarkdownCell((definitions.get(cls.iri) ?? []).join(' / ')) || '—';
       lines.push(`| ${label} | \`${curie}\` | ${category} | ${def} |`);
     }
@@ -741,7 +764,7 @@ export function generateOntologyMarkdownSummary(
   } else {
     for (const { entity, kind } of allProps) {
       const label = escapeMarkdownCell(exportEntityLabel(ontology, entity.iri));
-      const curie = formatCurie(prefixes, entity.iri).curie;
+      const curie = escapeMarkdownCell(formatCurie(prefixes, entity.iri).curie);
       const domains: string[] = [];
       const ranges: string[] = [];
       for (const ax of ontology.getAxiomsForEntity(entity.iri)) {

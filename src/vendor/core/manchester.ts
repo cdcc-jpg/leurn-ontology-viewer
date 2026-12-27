@@ -320,7 +320,7 @@ export function resolveIri(
   if (colonIdx !== -1) {
     const pfx = token.substring(0, colonIdx);
     const local = token.substring(colonIdx + 1);
-    const base = prefixes[pfx];
+    const base = Object.prototype.hasOwnProperty.call(prefixes, pfx) ? prefixes[pfx] : undefined;
     if (base) {
       return base + local;
     }
@@ -346,7 +346,7 @@ export function resolveIri(
     }
   }
 
-  if (prefixes['']) {
+  if (Object.prototype.hasOwnProperty.call(prefixes, '') && prefixes['']) {
     return prefixes[''] + lookupToken;
   }
   return lookupToken;
@@ -463,7 +463,7 @@ export class ManchesterParser {
   ) {
     this.tokens = tokens;
     this.pos = startPos;
-    this.prefixes = { ...DEFAULT_PREFIXES, ...prefixes };
+    this.prefixes = Object.assign(Object.create(null), DEFAULT_PREFIXES, prefixes);
     this.entityLookup = entityLookup;
   }
 
@@ -933,7 +933,7 @@ export interface ParsedOntologyData {
 
 export function parseManchesterDocument(documentText: string): ParsedOntologyData {
   const tokens = tokenizeManchester(documentText);
-  const prefixes: PrefixMap = { ...DEFAULT_PREFIXES };
+  const prefixes: PrefixMap = Object.assign(Object.create(null), DEFAULT_PREFIXES);
   const axioms: OWLAxiomInput[] = [];
   let ontologyIri: string | undefined;
 

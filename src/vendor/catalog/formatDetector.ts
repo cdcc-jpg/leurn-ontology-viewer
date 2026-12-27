@@ -4,7 +4,7 @@ import { parseRdfXml } from './rdfXmlParser.js';
 import { parseJsonLd } from './jsonLdParser.js';
 
 const OWL_FUNCTIONAL_RE =
-  /(?:^|\n)\s*Prefix\s*\(\s*[\w-]*:=\s*<[^>]+>\s*\)|(?:^|\n)\s*Ontology\s*\(\s*(?:<[^>]+>\s*)?(?:\n|\s)*(?:Import|Annotation|Declaration|SubClassOf|EquivalentClasses|DisjointClasses)\s*\(/i;
+  /(?:^|\n)\s*Prefix\s*\(\s*[\w-]*:=\s*<[^>]+>\s*\)|(?:^|\n)\s*Ontology\s*\(\s*(?:<[^>]+>\s*)?(?:Import|Annotation|Declaration|SubClassOf|EquivalentClasses|DisjointClasses)\s*\(/i;
 
 function stripLeadingXmlComments(raw: string): string {
   let s = raw.trimStart();

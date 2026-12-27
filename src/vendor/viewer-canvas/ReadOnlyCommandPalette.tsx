@@ -28,6 +28,7 @@ export interface ReadOnlyCommandPaletteProps {
   ontology: Ontology;
   onSelectEntity: (iri: string, type: EntityType) => void;
   actions?: ReadOnlyPaletteAction[];
+  persistRecents?: boolean;
 }
 
 interface PaletteItem extends Searchable {
@@ -70,21 +71,24 @@ export const ReadOnlyCommandPalette: React.FC<ReadOnlyCommandPaletteProps> = ({
   ontology,
   onSelectEntity,
   actions = [],
+  persistRecents = true,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [recents, setRecents] = useState<string[]>(() => readRecents());
+  const [recents, setRecents] = useState<string[]>(() => (persistRecents ? readRecents() : []));
 
   useEffect(() => {
     if (!isOpen) return;
     setQuery('');
     setActiveIndex(0);
-    setRecents(readRecents());
+    if (persistRecents) {
+      setRecents(readRecents());
+    }
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [isOpen]);
+  }, [isOpen, persistRecents]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
     const list: PaletteItem[] = [];
@@ -158,7 +162,9 @@ export const ReadOnlyCommandPalette: React.FC<ReadOnlyCommandPaletteProps> = ({
     if (!item) return;
     const nextRecents = pushRecent(recents, item.id, 8);
     setRecents(nextRecents);
-    writeRecents(nextRecents);
+    if (persistRecents) {
+      writeRecents(nextRecents);
+    }
     onClose();
     if (item.kind === 'entity' && item.iri && item.entityType) {
       onSelectEntity(item.iri, item.entityType);
