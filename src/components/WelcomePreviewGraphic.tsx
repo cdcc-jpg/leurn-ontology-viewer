@@ -153,11 +153,11 @@ export const WelcomePreviewGraphic: React.FC = () => {
         <path
           d="M 143 81.4 L 147.6 86 L 143 90.6 L 138.4 86 Z"
           fill="none"
-          stroke="var(--sigil-gdc)"
+          stroke="var(--sigil-gdc-fg)"
           strokeWidth="1.25"
           strokeLinejoin="round"
         />
-        <circle cx="143" cy="86" r="1.4" fill="var(--sigil-gdc)" />
+        <circle cx="143" cy="86" r="1.4" fill="var(--sigil-gdc-fg)" />
         <text x="153" y="88.5" fontSize="9" fontWeight="600" fill="var(--text-primary)">
           Inspection Record
         </text>
@@ -189,14 +189,14 @@ export const WelcomePreviewGraphic: React.FC = () => {
           height="24"
           rx="2"
           fill="var(--bg-surface-1)"
-          stroke="var(--sigil-proc)"
+          stroke="var(--sigil-proc-fg)"
           strokeWidth="1.15"
         />
         {/* Process chevrons sigil */}
         <path
           d="M 131.5 148.8 L 135 152 L 131.5 155.2 M 135.3 148.8 L 138.8 152 L 135.3 155.2"
           fill="none"
-          stroke="var(--sigil-proc)"
+          stroke="var(--sigil-proc-fg)"
           strokeWidth="1.35"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -239,7 +239,7 @@ export const WelcomePreviewGraphic: React.FC = () => {
         <path
           d="M 129 213.5 L 133.5 218 L 129 222.5 L 124.5 218 Z"
           fill="none"
-          stroke="var(--sigil-role)"
+          stroke="var(--sigil-role-fg)"
           strokeWidth="1.3"
           strokeLinejoin="round"
         />
@@ -279,7 +279,7 @@ export const WelcomePreviewGraphic: React.FC = () => {
           strokeWidth="1.5"
         />
         {/* Continuant circle sigil */}
-        <circle cx="143" cy="275" r="3.6" fill="var(--sigil-cont)" />
+        <circle cx="143" cy="275" r="3.6" fill="var(--sigil-cont-fg)" />
         <text x="153" y="274" fontSize="9.2" fontWeight="600" fill="var(--text-primary)">
           Production Batch
         </text>
@@ -302,20 +302,20 @@ export const WelcomePreviewGraphic: React.FC = () => {
           y1="98"
           x2="186"
           y2="138"
-          stroke="var(--sigil-gdc)"
+          stroke="var(--sigil-gdc-fg)"
           strokeWidth="1.2"
           className="wp-edge-pulse"
         />
         <path
           d="M 183 134 L 186 139 L 189 134"
           fill="none"
-          stroke="var(--sigil-gdc)"
+          stroke="var(--sigil-gdc-fg)"
           strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <rect x="192" y="111" width="38" height="12" rx="1" fill="var(--bg-surface-1)" stroke="var(--border-subtle)" strokeWidth="0.75" />
-        <text x="211" y="119.5" fontSize="7" textAnchor="middle" fill="var(--text-secondary)" style={{ fontFamily: 'var(--font-mono)' }}>
+        <text x="211" y="119.5" fontSize="7" textAnchor="middle" fill="var(--sigil-gdc-fg)" style={{ fontFamily: 'var(--font-mono)' }}>
           isAbout
         </text>
 
@@ -325,20 +325,20 @@ export const WelcomePreviewGraphic: React.FC = () => {
           y1="206"
           x2="154"
           y2="166"
-          stroke="var(--sigil-role)"
+          stroke="var(--sigil-role-fg)"
           strokeWidth="1.2"
           className="wp-edge-pulse"
         />
         <path
           d="M 151 170 L 154 165 L 157 170"
           fill="none"
-          stroke="var(--sigil-role)"
+          stroke="var(--sigil-role-fg)"
           strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <rect x="103" y="180" width="46" height="12" rx="1" fill="var(--bg-surface-1)" stroke="var(--border-subtle)" strokeWidth="0.75" />
-        <text x="126" y="188.5" fontSize="7" textAnchor="middle" fill="var(--text-secondary)" style={{ fontFamily: 'var(--font-mono)' }}>
+        <text x="126" y="188.5" fontSize="7" textAnchor="middle" fill="var(--sigil-role-fg)" style={{ fontFamily: 'var(--font-mono)' }}>
           realizedIn
         </text>
 
@@ -358,8 +358,8 @@ export const WelcomePreviewGraphic: React.FC = () => {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <rect x="236" y="232" width="42" height="12" rx="1" fill="var(--bg-surface-1)" stroke="var(--border-subtle)" strokeWidth="0.75" />
-        <text x="257" y="240.5" fontSize="7" textAnchor="middle" fill="var(--accent-primary)" style={{ fontFamily: 'var(--font-mono)' }}>
+        <rect x="245" y="198" width="42" height="12" rx="1" fill="var(--bg-surface-1)" stroke="var(--border-subtle)" strokeWidth="0.75" />
+        <text x="266" y="206.5" fontSize="7" textAnchor="middle" fill="var(--accent-primary)" style={{ fontFamily: 'var(--font-mono)' }}>
           outputOf
         </text>
       </g>
@@ -369,7 +369,7 @@ export const WelcomePreviewGraphic: React.FC = () => {
         <line x1="1" y1="330" x2="319" y2="330" stroke="var(--border-strong)" strokeWidth="1" />
         <rect x="1" y="331" width="318" height="22" fill="var(--bg-surface-2)" />
         <line x1="1" y1="353" x2="319" y2="353" stroke="var(--border-subtle)" strokeWidth="1" />
-        <circle cx="14" cy="342" r="3" fill="var(--sigil-cont)" />
+        <circle cx="14" cy="342" r="3" fill="var(--sigil-cont-fg)" />
         <text x="23" y="345" fontSize="9" fontWeight="600" fill="var(--text-primary)">
           Production Batch
         </text>
