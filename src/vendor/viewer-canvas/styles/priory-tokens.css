@@ -1,0 +1,161 @@
+/*
+ * Priory Design System Tokens (Daylight & Nocturne).
+ * Canonical CSS custom properties shared across viewer and studio apps.
+ * Zero base element resets, zero Tailwind directives, zero external assets.
+ */
+
+:root, .theme-day, .light, body.vscode-light {
+  --bg-canvas: #f5f2eb;
+  --bg-surface-1: #fcfaf5;
+  --bg-surface-2: #f3efe6;
+  --bg-surface-3: #e9e4d8;
+  --border-subtle: #ded8ca;
+  --border-strong: #c7beae;
+  --text-primary: #252830;
+  --text-secondary: #484d59;
+  --text-muted: #666259;
+
+  --accent-primary: #3b6694;
+  --accent-hover: #2f537a;
+  --accent-text: #fcfaf5;
+  --accent-ochre: #b88438;
+  --accent-entail: #4a78a8;
+
+  --status-clear: #3d8b66;
+  --status-clear-bg: #e7f3ed;
+  --status-clear-border: #b5dac6;
+  --status-warn: #b88438;
+  --status-warn-bg: #f6eedb;
+  --status-warn-border: #e0cba0;
+  --status-avoid: #942c40;
+  --status-avoid-bg: #f6dfe3;
+  --status-avoid-border: #e5b2bc;
+
+  /* RGB triplets for Tailwind opacity modifiers */
+  --bg-canvas-rgb: 245 242 235;
+  --bg-surface-1-rgb: 252 250 245;
+  --bg-surface-2-rgb: 243 239 230;
+  --bg-surface-3-rgb: 233 228 216;
+  --border-subtle-rgb: 222 216 202;
+  --border-strong-rgb: 199 190 174;
+  --text-primary-rgb: 37 40 48;
+  --text-secondary-rgb: 72 77 89;
+  --text-muted-rgb: 102 98 89;
+  --accent-primary-rgb: 59 102 148;
+  --accent-hover-rgb: 47 83 122;
+  --accent-text-rgb: 252 250 245;
+  --accent-ochre-rgb: 184 132 56;
+  --accent-entail-rgb: 74 120 168;
+  --status-clear-rgb: 61 139 102;
+  --status-warn-rgb: 184 132 56;
+  --status-avoid-rgb: 148 44 64;
+
+  /* Tier 2 BFO Semiotics (9% Daylight tint) */
+  --sigil-cont-fg: #9e6b22;
+  --sigil-cont-bg: rgba(158, 107, 34, 0.09);
+  --sigil-cont-bd: rgba(158, 107, 34, 0.30);
+  --sigil-proc-fg: #336699;
+  --sigil-proc-bg: rgba(51, 102, 153, 0.09);
+  --sigil-proc-bd: rgba(51, 102, 153, 0.30);
+  --sigil-role-fg: #7552a3;
+  --sigil-role-bg: rgba(117, 82, 163, 0.09);
+  --sigil-role-bd: rgba(117, 82, 163, 0.30);
+  --sigil-gdc-fg: #287078;
+  --sigil-gdc-bg: rgba(40, 112, 120, 0.09);
+  --sigil-gdc-bd: rgba(40, 112, 120, 0.30);
+  --sigil-qual-fg: #965562;
+  --sigil-qual-bg: rgba(150, 85, 98, 0.09);
+  --sigil-qual-bd: rgba(150, 85, 98, 0.30);
+  --sigil-ind-fg: #347555;
+  --sigil-ind-bg: rgba(52, 117, 85, 0.09);
+  --sigil-ind-bd: rgba(52, 117, 85, 0.30);
+
+  --graph-dot-color: rgba(102, 98, 89, 0.22);
+  --shadow-popover: 0 4px 16px rgba(37, 40, 48, 0.14);
+
+  --bg-active-row: rgb(var(--accent-primary-rgb) / 0.11);
+  --bg-active-drawer: var(--bg-surface-3);
+  --border-active-item: rgb(var(--accent-primary-rgb) / 0.48);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Text', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+
+  --radius-pane: 0px;
+  --radius-control: 2px;
+  --radius-node: 2px;
+}
+
+.dark, .theme-dark, body.vscode-dark, body.vscode-high-contrast {
+  color-scheme: dark;
+  --bg-canvas: #171a23;
+  --bg-surface-1: #1e222e;
+  --bg-surface-2: #252a38;
+  --bg-surface-3: #2f3648;
+  --border-subtle: #353c50;
+  --border-strong: #48516b;
+  --text-primary: #ece8e0;
+  --text-secondary: #b5bbc9;
+  --text-muted: #8d94a6;
+
+  --accent-primary: #7ea4d4;
+  --accent-hover: #6891c6;
+  --accent-text: #141821;
+  --accent-ochre: #d4a15a;
+  --accent-entail: #7ea4d4;
+
+  --status-clear: #6ec297;
+  --status-clear-bg: rgba(110, 194, 151, 0.14);
+  --status-clear-border: rgba(110, 194, 151, 0.30);
+  --status-warn: #d4a15a;
+  --status-warn-bg: rgba(212, 161, 90, 0.14);
+  --status-warn-border: rgba(212, 161, 90, 0.30);
+  --status-avoid: #ee9aa8;
+  --status-avoid-bg: rgba(201, 86, 107, 0.15);
+  --status-avoid-border: rgba(201, 86, 107, 0.32);
+
+  /* RGB triplets for Tailwind opacity modifiers */
+  --bg-canvas-rgb: 23 26 35;
+  --bg-surface-1-rgb: 30 34 46;
+  --bg-surface-2-rgb: 37 42 56;
+  --bg-surface-3-rgb: 47 54 72;
+  --border-subtle-rgb: 53 60 80;
+  --border-strong-rgb: 72 81 107;
+  --text-primary-rgb: 236 232 224;
+  --text-secondary-rgb: 181 187 201;
+  --text-muted-rgb: 141 148 166;
+  --accent-primary-rgb: 126 164 212;
+  --accent-hover-rgb: 104 145 198;
+  --accent-text-rgb: 20 24 33;
+  --accent-ochre-rgb: 212 161 90;
+  --accent-entail-rgb: 126 164 212;
+  --status-clear-rgb: 110 194 151;
+  --status-warn-rgb: 212 161 90;
+  --status-avoid-rgb: 238 154 168;
+
+  /* Tier 2 BFO Semiotics (13% Nocturne tint) */
+  --sigil-cont-fg: #dfb068;
+  --sigil-cont-bg: rgba(223, 176, 104, 0.13);
+  --sigil-cont-bd: rgba(223, 176, 104, 0.32);
+  --sigil-proc-fg: #7ea8d8;
+  --sigil-proc-bg: rgba(126, 168, 216, 0.13);
+  --sigil-proc-bd: rgba(126, 168, 216, 0.32);
+  --sigil-role-fg: #b298dc;
+  --sigil-role-bg: rgba(178, 152, 220, 0.13);
+  --sigil-role-bd: rgba(178, 152, 220, 0.32);
+  --sigil-gdc-fg: #6ec1cb;
+  --sigil-gdc-bg: rgba(110, 193, 203, 0.13);
+  --sigil-gdc-bd: rgba(110, 193, 203, 0.32);
+  --sigil-qual-fg: #d9919f;
+  --sigil-qual-bg: rgba(217, 145, 159, 0.13);
+  --sigil-qual-bd: rgba(217, 145, 159, 0.32);
+  --sigil-ind-fg: #78ba9a;
+  --sigil-ind-bg: rgba(120, 186, 154, 0.13);
+  --sigil-ind-bd: rgba(120, 186, 154, 0.32);
+
+  --graph-dot-color: rgba(141, 148, 166, 0.24);
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  --bg-active-row: rgb(var(--accent-primary-rgb) / 0.18);
+  --bg-active-drawer: var(--bg-surface-3);
+  --border-active-item: rgb(var(--accent-primary-rgb) / 0.55);
+}
