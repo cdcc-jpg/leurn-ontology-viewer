@@ -789,49 +789,32 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
             ? 0.32
             : 0.4;
 
+          const hitChipW = Math.max(barrier.isViolated ? 78 : 64, chipW);
+          const canInteract = barrier.isViolated || isInteractive;
+          const handleBarrierClick = barrier.isViolated
+            ? (e: React.MouseEvent) => {
+                e.stopPropagation();
+                onSelectBarrier?.(barrier);
+                onInspectViolatedDisjointness?.(
+                  barrier.violatedByIris[0] || barrier.classA
+                );
+              }
+            : onSelectBarrier
+            ? (e: React.MouseEvent) => {
+                e.stopPropagation();
+                onSelectBarrier(barrier);
+              }
+            : undefined;
+
           return (
             <g
               key={barrier.id}
               data-testid={`disjointness-barrier-${barrier.id}`}
-              style={{
-                opacity,
-                pointerEvents: barrier.isViolated || isInteractive ? 'visibleStroke' : 'none',
-                cursor: barrier.isViolated || isInteractive ? 'pointer' : undefined,
-              }}
+              pointerEvents="none"
+              style={{ opacity }}
               className={
                 barrier.isViolated
                   ? 'animate-pulse'
-                  : undefined
-              }
-              onMouseEnter={
-                onHoverBarrier
-                  ? () => onHoverBarrier(barrier)
-                  : undefined
-              }
-              onMouseLeave={
-                onHoverBarrier
-                  ? () => onHoverBarrier(null)
-                  : undefined
-              }
-              onMouseDown={
-                barrier.isViolated || isInteractive
-                  ? (e) => e.stopPropagation()
-                  : undefined
-              }
-              onClick={
-                barrier.isViolated
-                  ? (e) => {
-                      e.stopPropagation();
-                      onSelectBarrier?.(barrier);
-                      onInspectViolatedDisjointness?.(
-                        barrier.violatedByIris[0] || barrier.classA
-                      );
-                    }
-                  : onSelectBarrier
-                  ? (e) => {
-                      e.stopPropagation();
-                      onSelectBarrier(barrier);
-                    }
                   : undefined
               }
             >
@@ -842,15 +825,20 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                     }`
                   : `Mutually exclusive (Disjoint ⊥): ${nA.label} and ${nB.label} cannot share any instance — click to inspect`}
               </title>
-              {(barrier.isViolated || isInteractive) && (
+              {canInteract && (
                 <line
                   x1={p0.x}
                   y1={p0.y}
                   x2={p1.x}
                   y2={p1.y}
                   stroke="transparent"
-                  strokeWidth={12}
-                  style={{ pointerEvents: 'stroke' }}
+                  strokeWidth={14}
+                  strokeLinecap="round"
+                  style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                  onMouseEnter={onHoverBarrier ? () => onHoverBarrier(barrier) : undefined}
+                  onMouseLeave={onHoverBarrier ? () => onHoverBarrier(null) : undefined}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={handleBarrierClick}
                 />
               )}
               <line
@@ -861,6 +849,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 stroke={tokens.statusAvoid}
                 strokeWidth={barrier.isViolated ? 2.4 : isBarrierActive ? 1.9 : 1.35}
                 strokeDasharray="6,4"
+                pointerEvents="none"
               />
               {/* Double perpendicular fault ticks (||) */}
               <line
@@ -870,6 +859,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 y2={t1y + py * tickHalf}
                 stroke={tokens.statusAvoid}
                 strokeWidth={isBarrierActive ? 2 : 1.5}
+                pointerEvents="none"
               />
               <line
                 x1={t2x - px * tickHalf}
@@ -878,12 +868,29 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 y2={t2y + py * tickHalf}
                 stroke={tokens.statusAvoid}
                 strokeWidth={isBarrierActive ? 2 : 1.5}
+                pointerEvents="none"
               />
-              {/* ⊥ Label Chip */}
+              {/* ⊥ Label Chip (fixed transparent hit box prevents hover width-expansion oscillation) */}
               <g
                 transform={`translate(${mx + px * 16}, ${my + py * 16})`}
-                style={{ pointerEvents: barrier.isViolated || isInteractive ? 'all' : 'none' }}
+                pointerEvents="none"
               >
+                {canInteract && (
+                  <rect
+                    data-testid="disjointness-chip-hit"
+                    x={-hitChipW / 2}
+                    y={-11}
+                    width={hitChipW}
+                    height={22}
+                    rx={2}
+                    fill="transparent"
+                    style={{ pointerEvents: 'all', cursor: 'pointer' }}
+                    onMouseEnter={onHoverBarrier ? () => onHoverBarrier(barrier) : undefined}
+                    onMouseLeave={onHoverBarrier ? () => onHoverBarrier(null) : undefined}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={handleBarrierClick}
+                  />
+                )}
                 <rect
                   x={-chipW / 2}
                   y={-10}
@@ -893,6 +900,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                   fill={isBarrierActive ? 'var(--status-avoid-bg)' : tokens.bgSurface1}
                   stroke={tokens.statusAvoid}
                   strokeWidth={barrier.isViolated || selectedBarrierId === barrier.id ? 1.6 : 1}
+                  pointerEvents="none"
                 />
                 <text
                   x={0}
@@ -902,6 +910,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                   fontSize="10.5"
                   fontFamily="-apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Text', system-ui, sans-serif"
                   fontWeight="700"
+                  pointerEvents="none"
                 >
                   {labelText}
                 </text>

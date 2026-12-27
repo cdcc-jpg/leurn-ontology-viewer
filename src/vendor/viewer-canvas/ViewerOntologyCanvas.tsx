@@ -70,9 +70,11 @@ import {
   computeEdgeFanAndBow,
   computePhysicsEdgeCurve,
   formatCleanEdgeLabel,
+  projectWorldPointToEdgeBend,
   relaxGraphWithEdgePhysics,
   solveEdgeLabelPositions,
   type EdgeLabelPlacement,
+  type ManualEdgeRoute,
   type PhysicsEdgeCurve,
 } from './edgePhysics.js';
 import {
@@ -234,7 +236,7 @@ interface TransformState {
 }
 
 interface DragState {
-  kind: 'pan' | 'orbit' | 'pan-z' | 'node' | 'edge-label';
+  kind: 'pan' | 'orbit' | 'pan-z' | 'node' | 'edge-label' | 'edge-bend';
   startClientX: number;
   startClientY: number;
   startTransformX: number;
@@ -247,6 +249,10 @@ interface DragState {
   edgePropertyIri?: string;
   startOffsetX?: number;
   startOffsetY?: number;
+  edgeSx?: number;
+  edgeSy?: number;
+  edgeTx?: number;
+  edgeTy?: number;
   hasMoved: boolean;
 }
 
@@ -310,6 +316,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   const [manualEdgeLabelOffsets, setManualEdgeLabelOffsets] = useState<
     Record<string, { dx: number; dy: number }>
   >({});
+  const [manualEdgeRoutes, setManualEdgeRoutes] = useState<Record<string, ManualEdgeRoute>>({});
+  const [radialRootIri, setRadialRootIri] = useState<string | null>(null);
   const [hoveredStratumId, setHoveredStratumId] = useState<string | null>(null);
   const [copiedIri, setCopiedIri] = useState<string | null>(null);
   const [openPopover, setOpenPopover] = useState<CanvasPopoverKind>(null);
@@ -343,12 +351,79 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     [activeProfileId]
   );
 
-  // Dragging refs
+  // Dragging & hover-stabilization refs
   const dragRef = useRef<DragState | null>(null);
+  const isDraggingRef = useRef<boolean>(false);
   const [isDragging, setIsDragging] = useState(false);
+  const hoverEdgeClearRafRef = useRef<number | null>(null);
+  const hoverBarrierClearRafRef = useRef<number | null>(null);
+  const lastValidNodeIriRef = useRef<string | null>(null);
+  const lastRestLabelOffsetsRef = useRef<
+    Map<string, { dxFromMid: number; dyFromMid: number; width: number; height: number; displaced: boolean }>
+  >(new Map());
   const lastAutoFitKeyRef = useRef<string>('');
   const userAdjustedCameraRef = useRef<boolean>(false);
   const lastFittedViewportRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  const enterEdgeHover = useCallback((edgeId: string) => {
+    if (isDraggingRef.current) return;
+    if (hoverEdgeClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverEdgeClearRafRef.current);
+      hoverEdgeClearRafRef.current = null;
+    }
+    setHoveredEdgeId((cur) => (cur === edgeId ? cur : edgeId));
+  }, []);
+
+  const leaveEdgeHover = useCallback((edgeId: string) => {
+    if (isDraggingRef.current) return;
+    if (hoverEdgeClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverEdgeClearRafRef.current);
+      hoverEdgeClearRafRef.current = null;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      hoverEdgeClearRafRef.current = requestAnimationFrame(() => {
+        hoverEdgeClearRafRef.current = null;
+        if (!isDraggingRef.current) {
+          setHoveredEdgeId((cur) => (cur === edgeId ? null : cur));
+        }
+      });
+    } else {
+      setHoveredEdgeId((cur) => (cur === edgeId ? null : cur));
+    }
+  }, []);
+
+  const handleBarrierHover = useCallback((barrier: DisjointnessBarrierInfo | null) => {
+    if (isDraggingRef.current) return;
+    if (hoverBarrierClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(hoverBarrierClearRafRef.current);
+      hoverBarrierClearRafRef.current = null;
+    }
+    if (barrier) {
+      setHoveredBarrier((cur) => (cur?.id === barrier.id ? cur : barrier));
+      return;
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      hoverBarrierClearRafRef.current = requestAnimationFrame(() => {
+        hoverBarrierClearRafRef.current = null;
+        if (!isDraggingRef.current) {
+          setHoveredBarrier(null);
+        }
+      });
+    } else {
+      setHoveredBarrier(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (hoverEdgeClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(hoverEdgeClearRafRef.current);
+      }
+      if (hoverBarrierClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(hoverBarrierClearRafRef.current);
+      }
+    };
+  }, []);
 
   // Build full read-only graph model
   const fullGraph = useMemo(
@@ -367,6 +442,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     setActiveProfileId(detectBestStratumProfile(ontology).id);
     setManualPositions({});
     setManualEdgeLabelOffsets({});
+    setManualEdgeRoutes({});
+    setRadialRootIri(null);
+    lastValidNodeIriRef.current = null;
+    lastRestLabelOffsetsRef.current.clear();
     setSelectedEdgeId(null);
     setHoveredEdgeId(null);
     setSelectedBarrier(null);
@@ -449,9 +528,22 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     [theme, viewportSize.width]
   );
 
+  const fullNodeIdSet = useMemo(
+    () => new Set(fullGraph.nodes.map((n) => n.id)),
+    [fullGraph.nodes]
+  );
+  if (selectedEntityIri && fullNodeIdSet.has(selectedEntityIri)) {
+    lastValidNodeIriRef.current = selectedEntityIri;
+  }
+  const activeAnchorNodeIri =
+    gravityRootIri ??
+    (selectedEntityIri && fullNodeIdSet.has(selectedEntityIri)
+      ? selectedEntityIri
+      : lastValidNodeIriRef.current);
+
   // Apply scope filter (Full | Subgraph | Gravity)
   const scopedGraph = useMemo(() => {
-    const focusCenter = gravityRootIri ?? selectedEntityIri;
+    const focusCenter = activeAnchorNodeIri;
 
     if (scope === 'subgraph' && focusCenter) {
       const sub = extractNeighborhood(
@@ -489,7 +581,27 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       edges: fullGraph.edges,
       gravityMeta: null as ReadonlyMap<string, DependencyNodeMeta> | null,
     };
-  }, [fullGraph, scope, subgraphHops, gravityRootIri, selectedEntityIri]);
+  }, [fullGraph, scope, subgraphHops, activeAnchorNodeIri]);
+
+  // Pin radial layout root when entering Radial mode so clicking cards/arrows never teleports the graph
+  useEffect(() => {
+    if (layoutMode !== 'radial') return;
+    if (radialRootIri && scopedGraph.nodes.some((n) => n.id === radialRootIri)) return;
+    const fallback =
+      (activeAnchorNodeIri && scopedGraph.nodes.some((n) => n.id === activeAnchorNodeIri)
+        ? activeAnchorNodeIri
+        : scopedGraph.nodes[0]?.id) ?? null;
+    if (fallback !== radialRootIri) {
+      setRadialRootIri(fallback);
+    }
+  }, [layoutMode, radialRootIri, activeAnchorNodeIri, scopedGraph.nodes]);
+
+  const effectiveRadialRootIri =
+    (radialRootIri && scopedGraph.nodes.some((n) => n.id === radialRootIri)
+      ? radialRootIri
+      : activeAnchorNodeIri && scopedGraph.nodes.some((n) => n.id === activeAnchorNodeIri)
+      ? activeAnchorNodeIri
+      : scopedGraph.nodes[0]?.id) ?? undefined;
 
   const bypassPhysics =
     scopedGraph.nodes.length > PHYSICS_BYPASS_NODE_THRESHOLD ||
@@ -507,8 +619,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       };
     }
 
-    if (scope === 'gravity' && (gravityRootIri ?? selectedEntityIri)) {
-      const centerIri = (gravityRootIri ?? selectedEntityIri)!;
+    if (scope === 'gravity' && activeAnchorNodeIri) {
+      const centerIri = activeAnchorNodeIri;
       const laidOut = layoutGravitationalFocus(centerIri, nodes, edges, gravityMeta ?? undefined);
       return {
         nodes: shouldUseEdgePhysics ? relaxGraphWithEdgePhysics(laidOut, edges) : laidOut,
@@ -531,7 +643,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     }
 
     if (layoutMode === 'radial') {
-      const laidOut = layoutRadial(nodes, edges, selectedEntityIri ?? undefined);
+      const laidOut = layoutRadial(nodes, edges, effectiveRadialRootIri);
       return {
         nodes: shouldUseEdgePhysics ? relaxGraphWithEdgePhysics(laidOut, edges) : laidOut,
         bands: [] as StratumBandGeometry[],
@@ -552,8 +664,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   }, [
     scopedGraph,
     scope,
-    gravityRootIri,
-    selectedEntityIri,
+    activeAnchorNodeIri,
+    effectiveRadialRootIri,
     layoutMode,
     ontology,
     activeProfile,
@@ -707,15 +819,16 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     fitBoundsToViewport(worldBounds);
   }, [fitBoundsToViewport, worldBounds]);
 
-  // Auto-fit when ontology, layout mode, scope, hops, or viewport dimensions change
+  // Auto-fit when ontology, layout mode, scope, hops, or outer pane/window dimensions change
   const autoFitKey = `${effectiveOntKey}::${layoutMode}::${scope}::${subgraphHops}::${activeProfileId}`;
   useEffect(() => {
     if (positionedNodes.length === 0 || !viewportMeasured) return;
     const keyChanged = lastAutoFitKeyRef.current !== autoFitKey;
     const resizedMeaningfully =
       !userAdjustedCameraRef.current &&
-      (Math.abs(viewportSize.width - lastFittedViewportRef.current.w) > 24 ||
-        Math.abs(viewportSize.height - lastFittedViewportRef.current.h) > 24);
+      !isDraggingRef.current &&
+      (Math.abs(viewportSize.width - lastFittedViewportRef.current.w) > 48 ||
+        Math.abs(viewportSize.height - lastFittedViewportRef.current.h) > 80);
     if (keyChanged || resizedMeaningfully) {
       if (keyChanged) {
         lastAutoFitKeyRef.current = autoFitKey;
@@ -943,9 +1056,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     return computeDisjointnessBarriers(ontology, positionedNodes, null);
   }, [ontology, positionedNodes, showDisjointness]);
 
-  // Clear manual edge-label offsets when switching layout modes
+  // Clear manual edge routes & label offsets when switching layout modes
   useEffect(() => {
     setManualEdgeLabelOffsets({});
+    setManualEdgeRoutes({});
   }, [layoutMode]);
 
   // Clear stale barrier / edge selection when user picks a different entity from the tree or search
@@ -1050,8 +1164,9 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     }
   }, [activePropertyIri, activePropertyData.endpoints, focusRequest?.seq, nodeMap, ontology, fitBoundsToViewport]);
 
-  // Physics-routed 2D edges & label solver
-  const routed2DEdges = useMemo(() => {
+  // Stage 1: Automatic physics-routed 2D edges & label solver (strictly independent of hover, selection, and manual route/label tweaks)
+  const isActivelyDraggingNode = isDragging && dragRef.current?.kind === 'node';
+  const autoRouted2DEdges = useMemo(() => {
     if (layoutMode === 'cutaway-25d') {
       return {
         curves: new Map<string, PhysicsEdgeCurve>(),
@@ -1104,12 +1219,106 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       }
     }
 
-    const labelPositions = shouldUseEdgePhysics
-      ? solveEdgeLabelPositions(labelInputs, nodeBoxes)
-      : new Map<string, EdgeLabelPlacement>();
+    let labelPositions: Map<string, EdgeLabelPlacement>;
+    if (!shouldUseEdgePhysics) {
+      labelPositions = new Map<string, EdgeLabelPlacement>();
+    } else if (isActivelyDraggingNode && lastRestLabelOffsetsRef.current.size > 0) {
+      // Smoothly glide labels relative to curve midpoint during active card drag (zero discrete candidate jumping)
+      labelPositions = new Map<string, EdgeLabelPlacement>();
+      for (const item of labelInputs) {
+        const cached = lastRestLabelOffsetsRef.current.get(item.id);
+        const dxFromMid = cached?.dxFromMid ?? 0;
+        const dyFromMid = cached?.dyFromMid ?? 0;
+        labelPositions.set(item.id, {
+          edgeId: item.id,
+          x: item.curve.midX + dxFromMid,
+          y: item.curve.midY + dyFromMid,
+          width: cached?.width ?? item.label.width,
+          height: cached?.height ?? item.label.height,
+          anchorX: item.curve.midX,
+          anchorY: item.curve.midY,
+          displaced: cached?.displaced ?? (Math.hypot(dxFromMid, dyFromMid) > 4),
+        });
+      }
+    } else {
+      labelPositions = solveEdgeLabelPositions(labelInputs, nodeBoxes);
+      const nextRest = new Map<
+        string,
+        { dxFromMid: number; dyFromMid: number; width: number; height: number; displaced: boolean }
+      >();
+      for (const [edgeId, pl] of labelPositions.entries()) {
+        const c = curves.get(edgeId);
+        if (!c) continue;
+        nextRest.set(edgeId, {
+          dxFromMid: pl.x - c.midX,
+          dyFromMid: pl.y - c.midY,
+          width: pl.width,
+          height: pl.height,
+          displaced: pl.displaced,
+        });
+      }
+      lastRestLabelOffsetsRef.current = nextRest;
+    }
+
+    return { curves, labelPositions, fanMap, nodeBoxes };
+  }, [layoutMode, visibleEdges, nodeMap, positionedNodes, shouldUseEdgePhysics, isActivelyDraggingNode]);
+
+  // Stage 2: Apply per-edge manual arrow bends in isolation so bending one arrow never shifts any other curve or label
+  const routed2DEdges = useMemo(() => {
+    const manualIds = Object.keys(manualEdgeRoutes);
+    if (layoutMode === 'cutaway-25d' || manualIds.length === 0) {
+      return {
+        curves: autoRouted2DEdges.curves,
+        labelPositions: autoRouted2DEdges.labelPositions,
+      };
+    }
+
+    const curves = new Map(autoRouted2DEdges.curves);
+    const labelPositions = new Map(autoRouted2DEdges.labelPositions);
+
+    for (const edge of visibleEdges) {
+      const manualRoute = manualEdgeRoutes[edge.id];
+      if (!manualRoute) continue;
+      const src = nodeMap.get(edge.source);
+      const tgt = nodeMap.get(edge.target);
+      if (!src || !tgt) continue;
+
+      const bentCurve = computePhysicsEdgeCurve(
+        edge,
+        src,
+        tgt,
+        autoRouted2DEdges.fanMap?.get(edge.id),
+        shouldUseEdgePhysics ? autoRouted2DEdges.nodeBoxes ?? [] : [],
+        { straight: layoutMode === 'radial', manualRoute }
+      );
+      curves.set(edge.id, bentCurve);
+
+      const clean = formatCleanEdgeLabel(edge);
+      if (!clean.hidden) {
+        const apexX = bentCurve.bendPoint?.x ?? bentCurve.midX;
+        const apexY = bentCurve.bendPoint?.y ?? bentCurve.midY;
+        labelPositions.set(edge.id, {
+          edgeId: edge.id,
+          x: apexX,
+          y: apexY,
+          width: clean.width,
+          height: clean.height,
+          anchorX: apexX,
+          anchorY: apexY,
+          displaced: false,
+        });
+      }
+    }
 
     return { curves, labelPositions };
-  }, [layoutMode, visibleEdges, nodeMap, positionedNodes, shouldUseEdgePhysics]);
+  }, [
+    layoutMode,
+    autoRouted2DEdges,
+    manualEdgeRoutes,
+    visibleEdges,
+    nodeMap,
+    shouldUseEdgePhysics,
+  ]);
 
   // 3D piercing portals keyed by stratum id
   const portalsByStratumId = useMemo(() => {
@@ -1178,9 +1387,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           hasMoved: false,
         };
       }
+      isDraggingRef.current = true;
       setIsDragging(true);
     },
-    [layoutMode, dragMode3D, transform.x, transform.y, camera3D]
+    [cancelPanAnimation, layoutMode, dragMode3D, transform.x, transform.y, camera3D]
   );
 
   const handleNodeMouseDown = useCallback(
@@ -1188,6 +1398,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       if (e.button !== 0) return;
       e.stopPropagation();
       if (layoutMode === 'cutaway-25d') return;
+      cancelPanAnimation();
       dragRef.current = {
         kind: 'node',
         startClientX: e.clientX,
@@ -1200,9 +1411,41 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         startNodeY: node.y,
         hasMoved: false,
       };
+      isDraggingRef.current = true;
       setIsDragging(true);
     },
-    [layoutMode, transform.x, transform.y, camera3D]
+    [cancelPanAnimation, layoutMode, transform.x, transform.y, camera3D]
+  );
+
+  const startEdgeBendMouseDown = useCallback(
+    (e: React.MouseEvent, edge: GraphEdge, curve: PhysicsEdgeCurve) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      cancelPanAnimation();
+      if (hoverEdgeClearRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(hoverEdgeClearRafRef.current);
+        hoverEdgeClearRafRef.current = null;
+      }
+      setHoveredEdgeId(edge.id);
+      dragRef.current = {
+        kind: 'edge-bend',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startTransformX: transform.x,
+        startTransformY: transform.y,
+        startCamera: { ...camera3D },
+        edgeId: edge.id,
+        edgePropertyIri: edge.propertyIri,
+        edgeSx: curve.sx,
+        edgeSy: curve.sy,
+        edgeTx: curve.tx,
+        edgeTy: curve.ty,
+        hasMoved: false,
+      };
+      isDraggingRef.current = true;
+      setIsDragging(true);
+    },
+    [cancelPanAnimation, transform.x, transform.y, camera3D]
   );
 
   useEffect(() => {
@@ -1212,7 +1455,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       if (!drag) return;
       const dx = e.clientX - drag.startClientX;
       const dy = e.clientY - drag.startClientY;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.hasMoved = true;
+      if (!drag.hasMoved && Math.hypot(dx, dy) <= 3) {
+        return;
+      }
+      drag.hasMoved = true;
 
       if (drag.kind === 'pan') {
         userAdjustedCameraRef.current = true;
@@ -1230,8 +1476,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           pitchDeg: Math.max(15, Math.min(80, drag.startCamera.pitchDeg - dy * 0.25)),
         }));
       } else if (drag.kind === 'pan-z') {
+        userAdjustedCameraRef.current = true;
         setCamera3D(() => panCamera3DByAxes(drag.startCamera, 0, 0, -dy * 1.4));
       } else if (drag.kind === 'node' && drag.nodeId !== undefined) {
+        userAdjustedCameraRef.current = true;
         const nextX = Math.round((drag.startNodeX ?? 0) + dx / transform.zoom);
         const nextY = Math.round((drag.startNodeY ?? 0) + dy / transform.zoom);
         setManualPositions((prev) => ({
@@ -1239,11 +1487,35 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           [drag.nodeId!]: { x: nextX, y: nextY },
         }));
       } else if (drag.kind === 'edge-label' && drag.edgeId !== undefined) {
+        userAdjustedCameraRef.current = true;
         const nextDx = Math.round((drag.startOffsetX ?? 0) + dx / transform.zoom);
         const nextDy = Math.round((drag.startOffsetY ?? 0) + dy / transform.zoom);
         setManualEdgeLabelOffsets((prev) => ({
           ...prev,
           [drag.edgeId!]: { dx: nextDx, dy: nextDy },
+        }));
+      } else if (drag.kind === 'edge-bend' && drag.edgeId !== undefined) {
+        userAdjustedCameraRef.current = true;
+        const rect = viewportRef.current?.getBoundingClientRect();
+        const curTx = transformRef.current;
+        const relX = rect ? e.clientX - rect.left : e.clientX;
+        const relY = rect ? e.clientY - rect.top : e.clientY;
+        const worldX = (relX - curTx.x) / curTx.zoom;
+        const worldY = (relY - curTx.y) / curTx.zoom;
+        const bend = projectWorldPointToEdgeBend(
+          drag.edgeSx ?? 0,
+          drag.edgeSy ?? 0,
+          drag.edgeTx ?? 0,
+          drag.edgeTy ?? 0,
+          worldX,
+          worldY
+        );
+        setManualEdgeRoutes((prev) => ({
+          ...prev,
+          [drag.edgeId!]: {
+            alongRatio: bend.alongRatio,
+            perpOffset: bend.perpOffset,
+          },
         }));
       }
     };
@@ -1251,8 +1523,14 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     const handleUp = (e: MouseEvent) => {
       const drag = dragRef.current;
       dragRef.current = null;
+      isDraggingRef.current = false;
       setIsDragging(false);
-      if (drag && !drag.hasMoved && drag.kind === 'edge-label' && drag.edgeId) {
+      if (
+        drag &&
+        !drag.hasMoved &&
+        (drag.kind === 'edge-label' || drag.kind === 'edge-bend') &&
+        drag.edgeId
+      ) {
         setSelectedBarrier(null);
         setSelectedEdgeId(drag.edgeId);
         if (drag.edgePropertyIri) {
@@ -1260,7 +1538,13 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         }
         return;
       }
-      if (drag && !drag.hasMoved && drag.kind !== 'node' && drag.kind !== 'edge-label') {
+      if (
+        drag &&
+        !drag.hasMoved &&
+        drag.kind !== 'node' &&
+        drag.kind !== 'edge-label' &&
+        drag.kind !== 'edge-bend'
+      ) {
         setSelectedEdgeId(null);
         setSelectedBarrier(null);
         // Check if user clicked a stratum band/deck to isolate
@@ -1499,6 +1783,11 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
 
   const hasRelationFocus = Boolean(activeBarrier || activeEdge || activePropertyIri);
   const manualOffsetCount = Object.keys(manualEdgeLabelOffsets).length;
+  const manualRouteCount = Object.keys(manualEdgeRoutes).length;
+  const manualAdjustmentCount = new Set([
+    ...Object.keys(manualEdgeLabelOffsets),
+    ...Object.keys(manualEdgeRoutes),
+  ]).size;
 
   // Container-aware sub-toolbar compaction (prevents clipping on 1280px laptops, 768px tablets & 390px phones)
   const isCompactBar = viewportSize.width < 920;
@@ -1585,6 +1874,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       ? tokens.borderStrong
       : tokens.borderSubtle;
 
+    const hasStrongRing = isBarrierEndpoint || isSelected || isEndpointHighlighted;
+
     return (
       <div
         key={node.id}
@@ -1592,10 +1883,12 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         data-selected={isSelected ? 'true' : undefined}
         onMouseDown={(e) => handleNodeMouseDown(e, node)}
         onMouseEnter={() => {
+          if (isDraggingRef.current) return;
           setHoveredNodeId(node.id);
           if (node.stratumId) setHoveredStratumId(node.stratumId);
         }}
         onMouseLeave={() => {
+          if (isDraggingRef.current) return;
           setHoveredNodeId((cur) => (cur === node.id ? null : cur));
           setHoveredStratumId((cur) => (cur === node.stratumId ? null : cur));
         }}
@@ -1607,6 +1900,9 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         }}
         onDoubleClick={(e) => {
           e.stopPropagation();
+          if (layoutMode === 'radial') {
+            setRadialRootIri(node.id);
+          }
           focusNode(node.id);
         }}
         style={{
@@ -1616,7 +1912,9 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           width: node.width,
           minHeight: node.height,
           borderColor,
-          ...(isMissingDef ? { borderStyle: 'dashed', borderWidth: 1.5 } : {}),
+          outline: hasStrongRing ? `1px solid ${borderColor}` : 'none',
+          outlineOffset: '0px',
+          ...(isMissingDef ? { borderStyle: 'dashed' } : {}),
           backgroundColor: isBarrierEndpoint
             ? 'var(--status-avoid-bg)'
             : isSelected || isEndpointHighlighted
@@ -1625,9 +1923,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           opacity: isDimmedByStratum ? 0.2 : isDimmedByRelation ? 0.4 : 1,
           zIndex: isSelected || isEndpointHighlighted ? 40 : isHovered ? 35 : zIndex ?? 20,
         }}
-        className={`group border rounded-[2px] select-none transition-opacity cursor-pointer overflow-hidden ${
-          isSelected || isEndpointHighlighted ? 'border-[1.5px]' : 'border'
-        }`}
+        className="group border rounded-[2px] select-none transition-opacity cursor-pointer overflow-hidden"
       >
         {/* Left semantic hairline bar */}
         <div
@@ -1928,9 +2224,9 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
               aria-pressed={scope === 'subgraph'}
               onClick={() => {
                 setScope('subgraph');
-                setGravityRootIri(selectedEntityIri);
+                setGravityRootIri(activeAnchorNodeIri);
               }}
-              disabled={!selectedEntityIri && !gravityRootIri}
+              disabled={!activeAnchorNodeIri}
               className={`h-[22px] px-1.5 text-[11px] font-medium border-r border-subtle rounded-none disabled:opacity-40 ${
                 scope === 'subgraph'
                   ? 'bg-accent text-accent-text font-semibold'
@@ -1963,10 +2259,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
               data-testid="scope-gravity"
               aria-pressed={scope === 'gravity'}
               onClick={() => {
-                setGravityRootIri(selectedEntityIri);
+                setGravityRootIri(activeAnchorNodeIri);
                 setScope('gravity');
               }}
-              disabled={!selectedEntityIri && !gravityRootIri}
+              disabled={!activeAnchorNodeIri}
               className={`h-[22px] px-1.5 text-[11px] font-medium rounded-none flex items-center gap-1 disabled:opacity-40 ${
                 scope === 'gravity'
                   ? 'bg-accent text-accent-text font-semibold'
@@ -2375,16 +2671,19 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   <span className="truncate">SubClassOf Hierarchy (⊑)</span>
                 </label>
 
-                {manualOffsetCount > 0 && (
+                {manualAdjustmentCount > 0 && (
                   <button
                     type="button"
                     data-testid="reset-edge-labels-btn"
-                    onClick={() => setManualEdgeLabelOffsets({})}
+                    onClick={() => {
+                      setManualEdgeLabelOffsets({});
+                      setManualEdgeRoutes({});
+                    }}
                     className="h-[24px] px-1.5 rounded-[2px] text-[11.5px] text-accent hover:bg-surface-2 flex items-center justify-between text-left"
                   >
-                    <span>Reset Moved Labels</span>
+                    <span>Reset Moved Arrows &amp; Labels</span>
                     <span className="tabular-nums text-[10.5px] text-muted">
-                      {manualOffsetCount}
+                      {manualAdjustmentCount}
                     </span>
                   </button>
                 )}
@@ -2641,147 +2940,6 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         </div>
       )}
 
-      {/* Slim Docked Relation / Property / Disjointness Readout Strip */}
-      {(activeEdge || activeBarrier || activePropertyIri) && (
-        <div
-          data-testid="relation-readout-bar"
-          className="h-[24px] min-h-[24px] px-2.5 flex items-center justify-between gap-2 bg-surface-2 border-b border-subtle text-[11px] text-secondary shrink-0 overflow-hidden"
-        >
-          {activeBarrier ? (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <span className="font-semibold text-status-avoid shrink-0">⊥ Mutually exclusive:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedBarrier(null);
-                  onSelectEntity(activeBarrier.classA, 'Class');
-                }}
-                className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
-              >
-                {nodeMap.get(activeBarrier.classA)?.label ?? activeBarrier.classA}
-              </button>
-              <span className="text-status-avoid font-semibold shrink-0">⊥</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedBarrier(null);
-                  onSelectEntity(activeBarrier.classB, 'Class');
-                }}
-                className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
-              >
-                {nodeMap.get(activeBarrier.classB)?.label ?? activeBarrier.classB}
-              </button>
-              <span className="hidden sm:inline text-muted truncate">
-                — cannot share any instance
-              </span>
-            </div>
-          ) : activeEdge ? (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <button
-                type="button"
-                onClick={() => onSelectEntity(activeEdge.source)}
-                className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
-              >
-                {nodeMap.get(activeEdge.source)?.label ?? activeEdge.source}
-              </button>
-              <span className="text-muted shrink-0">→</span>
-              {activeEdge.propertyIri ? (
-                <button
-                  type="button"
-                  onClick={() => onSelectEntity(activeEdge.propertyIri!, 'ObjectProperty')}
-                  className="text-accent font-semibold hover:underline shrink-0 cursor-pointer bg-transparent border-0 p-0"
-                  title="Open this property in the inspector"
-                >
-                  {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
-                </button>
-              ) : (
-                <span className="text-primary font-semibold shrink-0">
-                  {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
-                </span>
-              )}
-              <span className="text-muted shrink-0">→</span>
-              <button
-                type="button"
-                onClick={() => onSelectEntity(activeEdge.target)}
-                className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
-              >
-                {nodeMap.get(activeEdge.target)?.label ?? activeEdge.target}
-              </button>
-              {activeEdge.quantifier === 'some' && (
-                <span className="hidden md:inline text-muted truncate">
-                  · every source has ≥1
-                </span>
-              )}
-              {activeEdge.quantifier === 'only' && (
-                <span className="hidden md:inline text-muted truncate">
-                  · only targets this class
-                </span>
-              )}
-              {activeEdge.quantifier === 'domain->range' && (
-                <span className="hidden md:inline text-muted truncate">
-                  · domain → range
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 min-w-0 truncate">
-              <PriorySigil
-                kind={
-                  ontology.getEntity(activePropertyIri!)?.type === 'DataProperty'
-                    ? 'qual'
-                    : 'proc'
-                }
-              />
-              <span className="text-primary font-semibold truncate">
-                {ontology.getEntity(activePropertyIri!)?.label ||
-                  formatCurie(ontology, activePropertyIri!).curie}
-              </span>
-              <span className="text-muted tabular-nums shrink-0">
-                · {activePropertyData.matchedEdges.length}{' '}
-                {activePropertyData.matchedEdges.length === 1 ? 'link' : 'links'} on canvas
-              </span>
-              {activePropertyData.matchedEdges[0] && (
-                <span className="hidden md:inline text-muted truncate">
-                  ({nodeMap.get(activePropertyData.matchedEdges[0].source)?.label} →{' '}
-                  {nodeMap.get(activePropertyData.matchedEdges[0].target)?.label})
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 shrink-0">
-            {activeEdge && manualEdgeLabelOffsets[activeEdge.id] && (
-              <button
-                type="button"
-                onClick={() =>
-                  setManualEdgeLabelOffsets((prev) => {
-                    const next = { ...prev };
-                    delete next[activeEdge.id];
-                    return next;
-                  })
-                }
-                className="text-[10.5px] text-accent hover:underline bg-transparent border-0 p-0 cursor-pointer"
-              >
-                Reset label
-              </button>
-            )}
-            {(selectedEdgeId || selectedBarrier) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedEdgeId(null);
-                  setSelectedBarrier(null);
-                }}
-                aria-label="Clear relation highlight"
-                className="text-muted hover:text-primary bg-transparent border-0 p-0 cursor-pointer"
-              >
-                <X size={12} strokeWidth={1.5} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Docked Large-Ontology Scale Guardrail Banner */}
       {fullGraph.nodes.length > LARGE_GRAPH_NODE_THRESHOLD &&
         scope !== 'full' &&
@@ -2968,26 +3126,36 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                     ? 'url(#vc-arrow-proc)'
                     : undefined;
 
+                  const isBendingThisEdge =
+                    isDragging &&
+                    dragRef.current?.kind === 'edge-bend' &&
+                    dragRef.current?.edgeId === edge.id;
+
                   return (
                     <g key={edge.id} data-testid={`viewer-edge-${edge.id}`}>
-                      <title>{describeEdgePlainEnglish(edge, srcLabel, tgtLabel)}</title>
+                      <title>{`${describeEdgePlainEnglish(edge, srcLabel, tgtLabel)} · Drag arrow to bend (double-click to reset)`}</title>
                       <path
+                        data-edge-hit-id={edge.id}
                         d={curve.pathData}
                         fill="none"
                         stroke="transparent"
-                        strokeWidth={12}
-                        style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                        onMouseEnter={() => setHoveredEdgeId(edge.id)}
-                        onMouseLeave={() =>
-                          setHoveredEdgeId((cur) => (cur === edge.id ? null : cur))
-                        }
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
+                        strokeWidth={14}
+                        strokeLinecap="round"
+                        style={{
+                          pointerEvents: 'stroke',
+                          cursor: isBendingThisEdge ? 'grabbing' : 'grab',
+                        }}
+                        onMouseEnter={() => enterEdgeHover(edge.id)}
+                        onMouseLeave={() => leaveEdgeHover(edge.id)}
+                        onMouseDown={(e) => startEdgeBendMouseDown(e, edge, curve)}
+                        onDoubleClick={(e) => {
                           e.stopPropagation();
-                          setSelectedBarrier(null);
-                          setSelectedEdgeId(edge.id);
-                          if (edge.propertyIri) {
-                            onSelectEntity(edge.propertyIri, 'ObjectProperty');
+                          if (manualEdgeRoutes[edge.id]) {
+                            setManualEdgeRoutes((prev) => {
+                              const next = { ...prev };
+                              delete next[edge.id];
+                              return next;
+                            });
                           }
                         }}
                       />
@@ -2999,6 +3167,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                         strokeDasharray={isDashed ? '5,3' : undefined}
                         opacity={isDimmed ? 0.18 : isSpotlit ? 1 : 0.8}
                         markerEnd={markerEnd}
+                        pointerEvents="none"
                       />
                     </g>
                   );
@@ -3022,22 +3191,36 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   zIndex: 45,
                 }}
               >
-                {/* Edge DL Quantifier & Predicate Badges (clickable + draggable in 2D) */}
+                {/* Foreground Spotlit Edge Traces, Bend Handles & Draggable Badges */}
                 {visibleEdges.map((edge) => {
                   const curve = routed2DEdges.curves.get(edge.id);
                   if (!curve) return null;
-                  const clean = formatCleanEdgeLabel(edge);
-                  if (clean.hidden && edge.type !== 'equivalentTo') return null;
+                  const isSpotlit = isEdgeSpotlit(edge);
+                  const isDirectlyActive =
+                    hoveredEdgeId === edge.id ||
+                    selectedEdgeId === edge.id ||
+                    (isDragging &&
+                      (dragRef.current?.kind === 'edge-bend' ||
+                        dragRef.current?.kind === 'edge-label') &&
+                      dragRef.current?.edgeId === edge.id);
+                  const hasManualRoute = Boolean(manualEdgeRoutes[edge.id]);
+                  const isDashed =
+                    edge.type === 'type' ||
+                    edge.type === 'equivalentTo' ||
+                    edge.type === 'inferredSubClassOf';
 
+                  const clean = formatCleanEdgeLabel(edge);
+                  const hasVisibleBadge = !(clean.hidden && edge.type !== 'equivalentTo');
                   const isObjProp =
                     edge.type === 'objectProperty' || edge.type === 'objectPropertyAssertion';
-                  const isSpotlit = isEdgeSpotlit(edge);
-                  if (
+                  const hideMutedNonObjBadge =
                     !isObjProp &&
                     (activeFocusIri || hasRelationFocus) &&
                     !isSpotlit &&
-                    visibleEdges.length > 40
-                  ) {
+                    visibleEdges.length > 40;
+                  const showBadge = hasVisibleBadge && !hideMutedNonObjBadge;
+
+                  if (!showBadge && !isDirectlyActive && !hasManualRoute) {
                     return null;
                   }
 
@@ -3049,91 +3232,160 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   const baseY = placement?.y ?? curve.midY;
                   const lx = baseX + (manual?.dx ?? 0);
                   const ly = baseY + (manual?.dy ?? 0);
-                  const text = formatEdgeBadgeGlyph(edge);
+                  const text = showBadge ? formatEdgeBadgeGlyph(edge) : '';
                   const chipW = Math.max(28, Math.round(text.length * 6.2 + 12));
                   const strokeColor = renderEdgeStrokeColor(edge, isSpotlit);
                   const isBeingDragged =
                     isDragging &&
                     dragRef.current?.kind === 'edge-label' &&
                     dragRef.current?.edgeId === edge.id;
+                  const isBendingEdge =
+                    isDragging &&
+                    dragRef.current?.kind === 'edge-bend' &&
+                    dragRef.current?.edgeId === edge.id;
+                  const bendPt = curve.bendPoint ?? { x: curve.midX, y: curve.midY };
+                  const bendHandleY =
+                    showBadge && Math.hypot(lx - bendPt.x, ly - bendPt.y) < 12
+                      ? ly - 14
+                      : bendPt.y;
 
                   return (
-                    <g
-                      key={`lbl_${edge.id}`}
-                      data-testid={`edge-badge-${edge.id}`}
-                      opacity={(activeFocusIri || hasRelationFocus) && !isSpotlit ? 0.22 : 0.98}
-                      style={{
-                        pointerEvents: 'all',
-                        cursor: isBeingDragged ? 'grabbing' : 'grab',
-                      }}
-                      onMouseEnter={() => setHoveredEdgeId(edge.id)}
-                      onMouseLeave={() =>
-                        setHoveredEdgeId((cur) => (cur === edge.id ? null : cur))
-                      }
-                      onMouseDown={(e) => {
-                        if (e.button !== 0) return;
-                        e.stopPropagation();
-                        cancelPanAnimation();
-                        dragRef.current = {
-                          kind: 'edge-label',
-                          startClientX: e.clientX,
-                          startClientY: e.clientY,
-                          startTransformX: transform.x,
-                          startTransformY: transform.y,
-                          startCamera: { ...camera3D },
-                          edgeId: edge.id,
-                          edgePropertyIri: edge.propertyIri,
-                          startOffsetX: manual?.dx ?? 0,
-                          startOffsetY: manual?.dy ?? 0,
-                          hasMoved: false,
-                        };
-                        setIsDragging(true);
-                      }}
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        if (manual) {
-                          setManualEdgeLabelOffsets((prev) => {
-                            const next = { ...prev };
-                            delete next[edge.id];
-                            return next;
-                          });
-                        }
-                      }}
-                    >
-                      <title>{`${describeEdgePlainEnglish(edge, srcLabel, tgtLabel)} · Drag to reposition (double-click to reset)`}</title>
-                      {(placement?.displaced || manual) && (
-                        <line
-                          x1={placement?.anchorX ?? curve.midX}
-                          y1={placement?.anchorY ?? curve.midY}
-                          x2={lx}
-                          y2={ly}
-                          stroke={isSpotlit ? tokens.accentPrimary : tokens.borderSubtle}
-                          strokeWidth={0.9}
-                          strokeDasharray="2,2"
-                          style={{ pointerEvents: 'none' }}
+                    <g key={`fg_${edge.id}`} pointerEvents="none">
+                      {isDirectlyActive && (
+                        <path
+                          d={curve.pathData}
+                          fill="none"
+                          stroke={tokens.accentPrimary}
+                          strokeOpacity={0.38}
+                          strokeWidth={2}
+                          strokeDasharray={isDashed ? '5,3' : undefined}
+                          pointerEvents="none"
                         />
                       )}
-                      <rect
-                        x={lx - chipW / 2}
-                        y={ly - 9}
-                        width={chipW}
-                        height={18}
-                        rx={2}
-                        fill={isSpotlit ? tokens.bgSurface2 : tokens.bgSurface1}
-                        stroke={isSpotlit ? tokens.accentPrimary : isObjProp ? tokens.sigil.proc : tokens.borderSubtle}
-                        strokeWidth={isSpotlit ? 1.4 : 0.95}
-                      />
-                      <text
-                        x={lx}
-                        y={ly + 3.5}
-                        textAnchor="middle"
-                        fill={isSpotlit ? tokens.accentPrimary : strokeColor}
-                        fontSize="10.2"
-                        fontFamily={FONT_SANS}
-                        fontWeight={isSpotlit || isObjProp ? '600' : '500'}
-                      >
-                        {text}
-                      </text>
+
+                      {showBadge && (
+                        <g
+                          data-testid={`edge-badge-${edge.id}`}
+                          opacity={(activeFocusIri || hasRelationFocus) && !isSpotlit ? 0.22 : 0.98}
+                          style={{
+                            pointerEvents: 'all',
+                            cursor: isBeingDragged ? 'grabbing' : 'grab',
+                          }}
+                          onMouseEnter={() => enterEdgeHover(edge.id)}
+                          onMouseLeave={() => leaveEdgeHover(edge.id)}
+                          onMouseDown={(e) => {
+                            if (e.button !== 0) return;
+                            e.stopPropagation();
+                            cancelPanAnimation();
+                            if (
+                              hoverEdgeClearRafRef.current !== null &&
+                              typeof cancelAnimationFrame === 'function'
+                            ) {
+                              cancelAnimationFrame(hoverEdgeClearRafRef.current);
+                              hoverEdgeClearRafRef.current = null;
+                            }
+                            setHoveredEdgeId(edge.id);
+                            dragRef.current = {
+                              kind: 'edge-label',
+                              startClientX: e.clientX,
+                              startClientY: e.clientY,
+                              startTransformX: transform.x,
+                              startTransformY: transform.y,
+                              startCamera: { ...camera3D },
+                              edgeId: edge.id,
+                              edgePropertyIri: edge.propertyIri,
+                              startOffsetX: manual?.dx ?? 0,
+                              startOffsetY: manual?.dy ?? 0,
+                              hasMoved: false,
+                            };
+                            isDraggingRef.current = true;
+                            setIsDragging(true);
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            if (manual) {
+                              setManualEdgeLabelOffsets((prev) => {
+                                const next = { ...prev };
+                                delete next[edge.id];
+                                return next;
+                              });
+                            }
+                          }}
+                        >
+                          <title>{`${describeEdgePlainEnglish(edge, srcLabel, tgtLabel)} · Drag label to reposition (double-click to reset)`}</title>
+                          {(placement?.displaced || manual) && (
+                            <line
+                              x1={placement?.anchorX ?? curve.midX}
+                              y1={placement?.anchorY ?? curve.midY}
+                              x2={lx}
+                              y2={ly}
+                              stroke={isSpotlit ? tokens.accentPrimary : tokens.borderSubtle}
+                              strokeWidth={0.9}
+                              strokeDasharray="2,2"
+                              pointerEvents="none"
+                            />
+                          )}
+                          <rect
+                            x={lx - chipW / 2}
+                            y={ly - 9}
+                            width={chipW}
+                            height={18}
+                            rx={2}
+                            fill={isSpotlit ? tokens.bgSurface2 : tokens.bgSurface1}
+                            stroke={
+                              isSpotlit
+                                ? tokens.accentPrimary
+                                : isObjProp
+                                ? tokens.sigil.proc
+                                : tokens.borderSubtle
+                            }
+                            strokeWidth={isSpotlit ? 1.4 : 0.95}
+                          />
+                          <text
+                            x={lx}
+                            y={ly + 3.5}
+                            textAnchor="middle"
+                            fill={isSpotlit ? tokens.accentPrimary : strokeColor}
+                            fontSize="10.2"
+                            fontFamily={FONT_SANS}
+                            fontWeight={isSpotlit || isObjProp ? '600' : '500'}
+                            pointerEvents="none"
+                          >
+                            {text}
+                          </text>
+                        </g>
+                      )}
+
+                      {(isDirectlyActive || (!showBadge && hasManualRoute)) && (
+                        <circle
+                          data-testid={`edge-bend-handle-${edge.id}`}
+                          cx={bendPt.x}
+                          cy={bendHandleY}
+                          r={isBendingEdge ? 5 : 4}
+                          fill={hasManualRoute ? tokens.accentPrimary : tokens.bgSurface1}
+                          stroke={tokens.accentPrimary}
+                          strokeWidth={1.4}
+                          style={{
+                            pointerEvents: 'all',
+                            cursor: isBendingEdge ? 'grabbing' : 'grab',
+                          }}
+                          onMouseEnter={() => enterEdgeHover(edge.id)}
+                          onMouseLeave={() => leaveEdgeHover(edge.id)}
+                          onMouseDown={(e) => startEdgeBendMouseDown(e, edge, curve)}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            if (hasManualRoute) {
+                              setManualEdgeRoutes((prev) => {
+                                const next = { ...prev };
+                                delete next[edge.id];
+                                return next;
+                              });
+                            }
+                          }}
+                        >
+                          <title>Drag to bend arrow curve (double-click to reset)</title>
+                        </circle>
+                      )}
                     </g>
                   );
                 })}
@@ -3149,7 +3401,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   activeFocusIri={activeFocusIri}
                   hoveredBarrierId={hoveredBarrier?.id ?? null}
                   selectedBarrierId={selectedBarrier?.id ?? null}
-                  onHoverBarrier={setHoveredBarrier}
+                  onHoverBarrier={handleBarrierHover}
                   onSelectBarrier={(barrier) => {
                     setSelectedEdgeId(null);
                     setSelectedBarrier((cur) => (cur?.id === barrier.id ? null : barrier));
@@ -3250,15 +3502,15 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                     <g key={`e3d_${edge.id}`} data-testid={`viewer-edge-3d-${edge.id}`}>
                       <title>{describeEdgePlainEnglish(edge, src.label, tgt.label)}</title>
                       <path
+                        data-edge-hit-3d-id={edge.id}
                         d={curve3d.d}
                         fill="none"
                         stroke="transparent"
-                        strokeWidth={12}
+                        strokeWidth={14}
+                        strokeLinecap="round"
                         style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
-                        onMouseEnter={() => setHoveredEdgeId(edge.id)}
-                        onMouseLeave={() =>
-                          setHoveredEdgeId((cur) => (cur === edge.id ? null : cur))
-                        }
+                        onMouseEnter={() => enterEdgeHover(edge.id)}
+                        onMouseLeave={() => leaveEdgeHover(edge.id)}
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -3276,15 +3528,14 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                         strokeWidth={isSpotlit ? 2.2 : isCross ? 1.5 : 1.15}
                         strokeDasharray={isCross && edge.type !== 'subClassOf' ? '4,3' : undefined}
                         opacity={opacity}
+                        pointerEvents="none"
                       />
                       {showBadge3D && (
                         <g
                           style={{ pointerEvents: 'all', cursor: 'pointer' }}
                           opacity={isSpotlit ? 1 : 0.92}
-                          onMouseEnter={() => setHoveredEdgeId(edge.id)}
-                          onMouseLeave={() =>
-                            setHoveredEdgeId((cur) => (cur === edge.id ? null : cur))
-                          }
+                          onMouseEnter={() => enterEdgeHover(edge.id)}
+                          onMouseLeave={() => leaveEdgeHover(edge.id)}
                           onMouseDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3313,6 +3564,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                             fontSize="10"
                             fontFamily={FONT_SANS}
                             fontWeight="600"
+                            pointerEvents="none"
                           >
                             {badgeText}
                           </text>
@@ -3396,6 +3648,205 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
             </svg>
           </div>
         )}
+      </div>
+
+      {/* Permanently Mounted 24px Bottom Relation / Entity Readout Strip (zero mount/unmount layout shift on hover or click) */}
+      <div
+        data-testid="relation-readout-bar"
+        className="h-[24px] min-h-[24px] px-2.5 flex items-center justify-between gap-2 bg-surface-2 border-t border-subtle text-[11px] text-secondary shrink-0 overflow-hidden select-none"
+      >
+        {activeBarrier ? (
+          <div className="flex items-center gap-1.5 min-w-0 truncate">
+            <span className="font-semibold text-status-avoid shrink-0">⊥ Mutually exclusive:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBarrier(null);
+                onSelectEntity(activeBarrier.classA, 'Class');
+              }}
+              className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
+            >
+              {nodeMap.get(activeBarrier.classA)?.label ?? activeBarrier.classA}
+            </button>
+            <span className="text-status-avoid font-semibold shrink-0">⊥</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBarrier(null);
+                onSelectEntity(activeBarrier.classB, 'Class');
+              }}
+              className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
+            >
+              {nodeMap.get(activeBarrier.classB)?.label ?? activeBarrier.classB}
+            </button>
+            <span className="hidden sm:inline text-muted truncate">
+              — cannot share any instance
+            </span>
+          </div>
+        ) : activeEdge ? (
+          <div className="flex items-center gap-1.5 min-w-0 truncate">
+            <button
+              type="button"
+              onClick={() => onSelectEntity(activeEdge.source)}
+              className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
+            >
+              {nodeMap.get(activeEdge.source)?.label ?? activeEdge.source}
+            </button>
+            <span className="text-muted shrink-0">→</span>
+            {activeEdge.propertyIri ? (
+              <button
+                type="button"
+                onClick={() => onSelectEntity(activeEdge.propertyIri!, 'ObjectProperty')}
+                className="text-accent font-semibold hover:underline shrink-0 cursor-pointer bg-transparent border-0 p-0"
+                title="Open this property in the inspector"
+              >
+                {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
+              </button>
+            ) : (
+              <span className="text-primary font-semibold shrink-0">
+                {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
+              </span>
+            )}
+            <span className="text-muted shrink-0">→</span>
+            <button
+              type="button"
+              onClick={() => onSelectEntity(activeEdge.target)}
+              className="text-primary font-medium hover:text-accent hover:underline truncate cursor-pointer bg-transparent border-0 p-0"
+            >
+              {nodeMap.get(activeEdge.target)?.label ?? activeEdge.target}
+            </button>
+            {activeEdge.quantifier === 'some' && (
+              <span className="hidden md:inline text-muted truncate">
+                · every source has ≥1
+              </span>
+            )}
+            {activeEdge.quantifier === 'only' && (
+              <span className="hidden md:inline text-muted truncate">
+                · only targets this class
+              </span>
+            )}
+            {activeEdge.quantifier === 'domain->range' && (
+              <span className="hidden md:inline text-muted truncate">
+                · domain → range
+              </span>
+            )}
+          </div>
+        ) : activePropertyIri ? (
+          <div className="flex items-center gap-1.5 min-w-0 truncate">
+            <PriorySigil
+              kind={
+                ontology.getEntity(activePropertyIri)?.type === 'DataProperty'
+                  ? 'qual'
+                  : 'proc'
+              }
+            />
+            <span className="text-primary font-semibold truncate">
+              {ontology.getEntity(activePropertyIri)?.label ||
+                formatCurie(ontology, activePropertyIri).curie}
+            </span>
+            <span className="text-muted tabular-nums shrink-0">
+              · {activePropertyData.matchedEdges.length}{' '}
+              {activePropertyData.matchedEdges.length === 1 ? 'link' : 'links'} on canvas
+            </span>
+            {activePropertyData.matchedEdges[0] && (
+              <span className="hidden md:inline text-muted truncate">
+                ({nodeMap.get(activePropertyData.matchedEdges[0].source)?.label} →{' '}
+                {nodeMap.get(activePropertyData.matchedEdges[0].target)?.label})
+              </span>
+            )}
+          </div>
+        ) : activeFocusIri && nodeMap.has(activeFocusIri) ? (
+          <div className="flex items-center gap-1.5 min-w-0 truncate">
+            {(() => {
+              const focusNodeObj = nodeMap.get(activeFocusIri)!;
+              const focusSigil =
+                focusNodeObj.type === 'NamedIndividual'
+                  ? 'ind'
+                  : focusNodeObj.type === 'ObjectProperty'
+                  ? 'proc'
+                  : focusNodeObj.type === 'DataProperty'
+                  ? 'qual'
+                  : resolveBfoSigilKind(
+                      focusNodeObj.bfoCategory && focusNodeObj.bfoCategory !== 'Other'
+                        ? focusNodeObj.bfoCategory
+                        : focusNodeObj.id
+                    );
+              return (
+                <>
+                  <PriorySigil kind={focusSigil} />
+                  <span className="text-primary font-medium truncate">{focusNodeObj.label}</span>
+                  <code className="text-[10.5px] text-muted truncate">
+                    {formatCurie(ontology, focusNodeObj.id).curie}
+                  </code>
+                </>
+              );
+            })()}
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 min-w-0 truncate text-muted tabular-nums">
+            <span>
+              {positionedNodes.length} entities · {visibleEdges.length} relations
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {activeEdge && manualEdgeRoutes[activeEdge.id] && (
+            <button
+              type="button"
+              onClick={() =>
+                setManualEdgeRoutes((prev) => {
+                  const next = { ...prev };
+                  delete next[activeEdge.id];
+                  return next;
+                })
+              }
+              className="text-[10.5px] text-accent hover:underline bg-transparent border-0 p-0 cursor-pointer"
+            >
+              Reset arrow
+            </button>
+          )}
+          {activeEdge && manualEdgeLabelOffsets[activeEdge.id] && (
+            <button
+              type="button"
+              onClick={() =>
+                setManualEdgeLabelOffsets((prev) => {
+                  const next = { ...prev };
+                  delete next[activeEdge.id];
+                  return next;
+                })
+              }
+              className="text-[10.5px] text-accent hover:underline bg-transparent border-0 p-0 cursor-pointer"
+            >
+              Reset label
+            </button>
+          )}
+          {!activeEdge && (manualRouteCount > 0 || manualOffsetCount > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setManualEdgeLabelOffsets({});
+                setManualEdgeRoutes({});
+              }}
+              className="text-[10.5px] text-accent hover:underline tabular-nums bg-transparent border-0 p-0 cursor-pointer"
+            >
+              Reset moved ({manualAdjustmentCount})
+            </button>
+          )}
+          {(selectedEdgeId || selectedBarrier) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedEdgeId(null);
+                setSelectedBarrier(null);
+              }}
+              aria-label="Clear relation highlight"
+              className="text-muted hover:text-primary bg-transparent border-0 p-0 cursor-pointer"
+            >
+              <X size={12} strokeWidth={1.5} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
