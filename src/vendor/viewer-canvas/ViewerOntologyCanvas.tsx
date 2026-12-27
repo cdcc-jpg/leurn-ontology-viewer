@@ -948,6 +948,19 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     setManualEdgeLabelOffsets({});
   }, [layoutMode]);
 
+  // Clear stale barrier / edge selection when user picks a different entity from the tree or search
+  useEffect(() => {
+    setSelectedBarrier(null);
+    setSelectedEdgeId((cur) => {
+      if (!cur) return null;
+      const match = scopedGraph.edges.find((e) => e.id === cur);
+      if (match && match.propertyIri && match.propertyIri === selectedEntityIri) {
+        return cur;
+      }
+      return null;
+    });
+  }, [selectedEntityIri, scopedGraph.edges]);
+
   // Visible canvas edges (deduplicate disjointWith since AxiomLensSvgOverlay handles all barriers)
   const visibleEdges = useMemo(() => {
     return scopedGraph.edges.filter((edge) => {
