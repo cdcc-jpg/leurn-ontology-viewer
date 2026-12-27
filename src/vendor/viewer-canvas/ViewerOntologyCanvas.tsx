@@ -2679,11 +2679,11 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   className="text-accent font-semibold hover:underline shrink-0 cursor-pointer bg-transparent border-0 p-0"
                   title="Open this property in the inspector"
                 >
-                  {formatEdgeBadgeGlyph(activeEdge)}
+                  {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
                 </button>
               ) : (
                 <span className="text-primary font-semibold shrink-0">
-                  {formatEdgeBadgeGlyph(activeEdge)}
+                  {formatEdgeBadgeGlyph(activeEdge).replace(/^→\s*/, '')}
                 </span>
               )}
               <span className="text-muted shrink-0">→</span>
@@ -2929,7 +2929,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   />
                 )}
 
-                {/* Routed 2D Edges (with interactive hit paths) */}
+                {/* Routed 2D Edges (with interactive hit paths; badges sit in foreground layer zIndex:45) */}
                 {visibleEdges.map((edge) => {
                   const curve = routed2DEdges.curves.get(edge.id);
                   if (!curve) return null;
@@ -2990,7 +2990,25 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                     </g>
                   );
                 })}
+              </svg>
 
+              {/* HTML Node Cards */}
+              {positionedNodes.map((node) => renderNodeCard(node))}
+
+              {/* Foreground 2D Overlay SVG (above cards so every badge & ⊥ barrier is 100% clickable/draggable) */}
+              <svg
+                viewBox={`${-SVG_EXTENT} ${-SVG_EXTENT} ${SVG_EXTENT * 2} ${SVG_EXTENT * 2}`}
+                style={{
+                  position: 'absolute',
+                  left: -SVG_EXTENT,
+                  top: -SVG_EXTENT,
+                  width: SVG_EXTENT * 2,
+                  height: SVG_EXTENT * 2,
+                  overflow: 'visible',
+                  pointerEvents: 'none',
+                  zIndex: 45,
+                }}
+              >
                 {/* Edge DL Quantifier & Predicate Badges (clickable + draggable in 2D) */}
                 {visibleEdges.map((edge) => {
                   const curve = routed2DEdges.curves.get(edge.id);
@@ -3126,9 +3144,6 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   onInspectViolatedDisjointness={(iri) => onSelectEntity(iri)}
                 />
               </svg>
-
-              {/* HTML Node Cards */}
-              {positionedNodes.map((node) => renderNodeCard(node))}
             </>
           )}
 
