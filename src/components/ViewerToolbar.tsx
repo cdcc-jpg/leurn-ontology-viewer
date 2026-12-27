@@ -82,6 +82,7 @@ const SHORTCUT_ITEMS: Array<{ keys: string; label: string }> = [
   { keys: '⌘0', label: 'Fit view' },
   { keys: 'F', label: 'Focus selected' },
   { keys: 'Drag (3D)', label: 'Orbit · ⌘+Drag: Move' },
+  { keys: 'Edge / ⊥', label: 'Click to inspect · Drag label' },
   { keys: '+ / -', label: 'Zoom' },
   { keys: '⌘B', label: 'Toggle tree' },
   { keys: 'H', label: 'Presentation mode' },

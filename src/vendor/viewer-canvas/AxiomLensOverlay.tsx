@@ -521,6 +521,11 @@ export interface AxiomLensSvgOverlayProps {
   tokens: PrioryThemeTokens;
   onInspectViolatedDisjointness?: (targetIri: string) => void;
   violatedTooltipSuffix?: string;
+  activeFocusIri?: string | null;
+  hoveredBarrierId?: string | null;
+  selectedBarrierId?: string | null;
+  onHoverBarrier?: (barrier: DisjointnessBarrierInfo | null) => void;
+  onSelectBarrier?: (barrier: DisjointnessBarrierInfo) => void;
 }
 
 function getRectBoundaryAnchor(
@@ -553,6 +558,11 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
   tokens,
   onInspectViolatedDisjointness,
   violatedTooltipSuffix,
+  activeFocusIri = null,
+  hoveredBarrierId = null,
+  selectedBarrierId = null,
+  onHoverBarrier,
+  onSelectBarrier,
 }) => {
   const definedNode = definedLensSummary
     ? nodeMap.get(definedLensSummary.definedClassIri)
@@ -753,37 +763,95 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
           const t2x = mx + ux * tickOffset;
           const t2y = my + uy * tickOffset;
 
-          const labelText = barrier.isViolated ? '⊥ VIOLATED' : '⊥';
-          const chipW = barrier.isViolated ? 78 : 22;
+          const isInteractive = Boolean(onSelectBarrier || onHoverBarrier);
+          const isBarrierActive =
+            barrier.isViolated ||
+            hoveredBarrierId === barrier.id ||
+            selectedBarrierId === barrier.id ||
+            (Boolean(activeFocusIri) &&
+              (barrier.classA === activeFocusIri || barrier.classB === activeFocusIri));
+
+          const labelText = barrier.isViolated
+            ? '⊥ VIOLATED'
+            : hoveredBarrierId === barrier.id || selectedBarrierId === barrier.id
+            ? '⊥ Disjoint'
+            : '⊥';
+          const chipW = barrier.isViolated
+            ? 78
+            : hoveredBarrierId === barrier.id || selectedBarrierId === barrier.id
+            ? 64
+            : 22;
+          const opacity = isBarrierActive
+            ? 1
+            : activeFocusIri
+            ? 0.14
+            : isInteractive
+            ? 0.32
+            : 0.4;
 
           return (
             <g
               key={barrier.id}
               data-testid={`disjointness-barrier-${barrier.id}`}
-              pointerEvents={barrier.isViolated ? 'all' : 'none'}
+              style={{
+                opacity,
+                pointerEvents: barrier.isViolated || isInteractive ? 'visibleStroke' : 'none',
+                cursor: barrier.isViolated || isInteractive ? 'pointer' : undefined,
+              }}
               className={
                 barrier.isViolated
-                  ? 'pointer-events-auto cursor-pointer animate-pulse'
+                  ? 'animate-pulse'
                   : undefined
               }
-              style={{ opacity: barrier.isViolated ? 1 : 0.4 }}
+              onMouseEnter={
+                onHoverBarrier
+                  ? () => onHoverBarrier(barrier)
+                  : undefined
+              }
+              onMouseLeave={
+                onHoverBarrier
+                  ? () => onHoverBarrier(null)
+                  : undefined
+              }
+              onMouseDown={
+                barrier.isViolated || isInteractive
+                  ? (e) => e.stopPropagation()
+                  : undefined
+              }
               onClick={
                 barrier.isViolated
                   ? (e) => {
                       e.stopPropagation();
+                      onSelectBarrier?.(barrier);
                       onInspectViolatedDisjointness?.(
                         barrier.violatedByIris[0] || barrier.classA
                       );
                     }
+                  : onSelectBarrier
+                  ? (e) => {
+                      e.stopPropagation();
+                      onSelectBarrier(barrier);
+                    }
                   : undefined
               }
             >
-              {barrier.isViolated && (
-                <title>
-                  {`Disjointness barrier violated by ${barrier.violatedByIris.join(', ')}.${
-                    violatedTooltipSuffix ? ` ${violatedTooltipSuffix}` : ''
-                  }`}
-                </title>
+              <title>
+                {barrier.isViolated
+                  ? `Disjointness barrier violated by ${barrier.violatedByIris.join(', ')}.${
+                      violatedTooltipSuffix ? ` ${violatedTooltipSuffix}` : ''
+                    }`
+                  : `Mutually exclusive (Disjoint ⊥): ${nA.label} and ${nB.label} cannot share any instance — click to inspect`}
+              </title>
+              {(barrier.isViolated || isInteractive) && (
+                <line
+                  x1={p0.x}
+                  y1={p0.y}
+                  x2={p1.x}
+                  y2={p1.y}
+                  stroke="transparent"
+                  strokeWidth={12}
+                  style={{ pointerEvents: 'stroke' }}
+                />
               )}
               <line
                 x1={p0.x}
@@ -791,7 +859,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 x2={p1.x}
                 y2={p1.y}
                 stroke={tokens.statusAvoid}
-                strokeWidth={barrier.isViolated ? 2.4 : 1.5}
+                strokeWidth={barrier.isViolated ? 2.4 : isBarrierActive ? 1.9 : 1.35}
                 strokeDasharray="6,4"
               />
               {/* Double perpendicular fault ticks (||) */}
@@ -801,7 +869,7 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 x2={t1x + px * tickHalf}
                 y2={t1y + py * tickHalf}
                 stroke={tokens.statusAvoid}
-                strokeWidth={2}
+                strokeWidth={isBarrierActive ? 2 : 1.5}
               />
               <line
                 x1={t2x - px * tickHalf}
@@ -809,26 +877,29 @@ export const AxiomLensSvgOverlay: React.FC<AxiomLensSvgOverlayProps> = ({
                 x2={t2x + px * tickHalf}
                 y2={t2y + py * tickHalf}
                 stroke={tokens.statusAvoid}
-                strokeWidth={2}
+                strokeWidth={isBarrierActive ? 2 : 1.5}
               />
               {/* ⊥ Label Chip */}
-              <g transform={`translate(${mx + px * 16}, ${my + py * 16})`}>
+              <g
+                transform={`translate(${mx + px * 16}, ${my + py * 16})`}
+                style={{ pointerEvents: barrier.isViolated || isInteractive ? 'all' : 'none' }}
+              >
                 <rect
                   x={-chipW / 2}
                   y={-10}
                   width={chipW}
                   height={20}
                   rx={2}
-                  fill={tokens.bgSurface1}
+                  fill={isBarrierActive ? 'var(--status-avoid-bg)' : tokens.bgSurface1}
                   stroke={tokens.statusAvoid}
-                  strokeWidth={barrier.isViolated ? 1.5 : 1}
+                  strokeWidth={barrier.isViolated || selectedBarrierId === barrier.id ? 1.6 : 1}
                 />
                 <text
                   x={0}
                   y={3.8}
                   textAnchor="middle"
                   fill={tokens.statusAvoid}
-                  fontSize="11"
+                  fontSize="10.5"
                   fontFamily="-apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Text', system-ui, sans-serif"
                   fontWeight="700"
                 >

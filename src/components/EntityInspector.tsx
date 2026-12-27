@@ -980,17 +980,47 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
               </div>
             )}
 
-            {details.propDomains.map((d, i) => (
+            {details.propDomainEntries.map((d, i) => (
               <div key={`dom-${i}`} className="wb-prop-row">
-                <span className="text-[11px] text-muted">domain</span>
-                <code className="text-[11px] text-primary break-words">{d}</code>
+                <span
+                  className="text-[11px] text-muted"
+                  title="Subject class(es) this property originates from"
+                >
+                  domain
+                </span>
+                <code className="text-[11px] text-primary leading-snug break-words block">
+                  {d.tokens.length > 0 ? (
+                    <ManchesterTokens
+                      tokens={d.tokens}
+                      currentIri={selectedEntityIri}
+                      onSelectEntity={onSelectEntity}
+                    />
+                  ) : (
+                    d.text
+                  )}
+                </code>
               </div>
             ))}
 
-            {details.propRanges.map((r, i) => (
+            {details.propRangeEntries.map((r, i) => (
               <div key={`rng-${i}`} className="wb-prop-row">
-                <span className="text-[11px] text-muted">range</span>
-                <code className="text-[11px] text-primary break-words">{r}</code>
+                <span
+                  className="text-[11px] text-muted"
+                  title="Target class(es) or datatype this property points to"
+                >
+                  range
+                </span>
+                <code className="text-[11px] text-primary leading-snug break-words block">
+                  {r.tokens.length > 0 ? (
+                    <ManchesterTokens
+                      tokens={r.tokens}
+                      currentIri={selectedEntityIri}
+                      onSelectEntity={onSelectEntity}
+                    />
+                  ) : (
+                    r.text
+                  )}
+                </code>
               </div>
             ))}
 

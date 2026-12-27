@@ -141,6 +141,8 @@ export interface EntityInspectorModel {
   referencedBy: ReferencedByEntry[];
   propDomains: string[];
   propRanges: string[];
+  propDomainEntries: Array<{ text: string; tokens: ManchesterToken[] }>;
+  propRangeEntries: Array<{ text: string; tokens: ManchesterToken[] }>;
   propCharacteristics: string[];
   propInverses: string[];
   propSuperIris: string[];
@@ -1252,6 +1254,8 @@ export function buildEntityInspectorModel(
 
   const propDomains: string[] = [];
   const propRanges: string[] = [];
+  const propDomainEntries: Array<{ text: string; tokens: ManchesterToken[] }> = [];
+  const propRangeEntries: Array<{ text: string; tokens: ManchesterToken[] }> = [];
   const propCharacteristics: string[] = [];
   const propInverses: string[] = [];
   const propSuperIris: string[] = [];
@@ -1261,16 +1265,44 @@ export function buildEntityInspectorModel(
     for (const ax of ontology.getAxiomsForEntity(iri)) {
       switch (ax.type) {
         case 'ObjectPropertyDomain':
-          if (ax.property === iri) propDomains.push(serializeClassExpression(ax.domain, prefixes));
+          if (ax.property === iri) {
+            const text = serializeClassExpression(ax.domain, prefixes);
+            propDomains.push(text);
+            propDomainEntries.push({
+              text,
+              tokens: tokenizeClassExpression(ax.domain, ontology, prefixes),
+            });
+          }
           break;
         case 'ObjectPropertyRange':
-          if (ax.property === iri) propRanges.push(serializeClassExpression(ax.range, prefixes));
+          if (ax.property === iri) {
+            const text = serializeClassExpression(ax.range, prefixes);
+            propRanges.push(text);
+            propRangeEntries.push({
+              text,
+              tokens: tokenizeClassExpression(ax.range, ontology, prefixes),
+            });
+          }
           break;
         case 'DataPropertyDomain':
-          if (ax.property === iri) propDomains.push(serializeClassExpression(ax.domain, prefixes));
+          if (ax.property === iri) {
+            const text = serializeClassExpression(ax.domain, prefixes);
+            propDomains.push(text);
+            propDomainEntries.push({
+              text,
+              tokens: tokenizeClassExpression(ax.domain, ontology, prefixes),
+            });
+          }
           break;
         case 'DataPropertyRange':
-          if (ax.property === iri) propRanges.push(formatCurie(ontology, ax.range).curie);
+          if (ax.property === iri) {
+            const text = formatCurie(ontology, ax.range).curie;
+            propRanges.push(text);
+            propRangeEntries.push({
+              text,
+              tokens: [{ kind: 'literal', text }],
+            });
+          }
           break;
         case 'FunctionalObjectProperty':
         case 'FunctionalDataProperty':
@@ -1472,6 +1504,8 @@ export function buildEntityInspectorModel(
     referencedBy,
     propDomains,
     propRanges,
+    propDomainEntries,
+    propRangeEntries,
     propCharacteristics,
     propInverses: sortedPropInverses,
     propSuperIris: sortedPropSuperIris,
