@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Compass, FolderOpen, Layers } from 'lucide-react';
+import { ArrowRight, ClipboardPaste, Compass, FolderOpen, Layers } from 'lucide-react';
 import { PriorySigil } from '@leurn/viewer-canvas';
 import type { SampleOntologyDescriptor } from '../samples/index.js';
 import { WelcomePreviewGraphic } from './WelcomePreviewGraphic.js';
@@ -7,9 +7,16 @@ import { WelcomePreviewGraphic } from './WelcomePreviewGraphic.js';
 export interface BlankCanvasGuideProps {
   samples: SampleOntologyDescriptor[];
   onOpenFileClick: () => void;
+  onOpenPasteModal: () => void;
   onStartWalkthrough: () => void;
   onSelectSample: (sampleId: string) => void;
 }
+
+const SAMPLE_META_TAGS: Record<string, string> = {
+  'consignment-fx204': 'Chemistry · 28 classes',
+  'bfo-2020-starter': 'Upper Model · BFO 2020',
+  'supply-chain-batch': 'Supply Chain · OWL 2',
+};
 
 interface GuideStep {
   num: string;
@@ -84,6 +91,7 @@ const GUIDE_STEPS: GuideStep[] = [
 export const BlankCanvasGuide: React.FC<BlankCanvasGuideProps> = ({
   samples,
   onOpenFileClick,
+  onOpenPasteModal,
   onStartWalkthrough,
   onSelectSample,
 }) => {
@@ -100,8 +108,8 @@ export const BlankCanvasGuide: React.FC<BlankCanvasGuideProps> = ({
               Leurn Ontology Viewer
             </h2>
             <p className="mt-1 text-[12px] text-secondary leading-snug m-0">
-              Drop a local OWL 2, Turtle, RDF/XML, JSON-LD, or Manchester file to inspect it in your
-              browser with zero uploads.
+              Inspect how concepts, roles, processes, and rules connect inside OWL 2, Turtle,
+              RDF/XML, JSON-LD, or Manchester files — locally in your browser with zero uploads.
             </p>
           </div>
 
@@ -117,14 +125,23 @@ export const BlankCanvasGuide: React.FC<BlankCanvasGuideProps> = ({
             </button>
             <button
               type="button"
+              data-testid="open-paste-modal-btn"
+              onClick={onOpenPasteModal}
+              className="btn btn-secondary h-[28px] min-h-[28px] px-2.5 text-[12px]"
+            >
+              <ClipboardPaste size={13} strokeWidth={1.5} />
+              <span>Paste Snippet…</span>
+            </button>
+            <button
+              type="button"
               onClick={onStartWalkthrough}
-              className="btn btn-secondary h-[28px] min-h-[28px] px-3 text-[12px]"
+              className="btn btn-secondary h-[28px] min-h-[28px] px-2.5 text-[12px]"
             >
               <Compass size={13} strokeWidth={1.5} />
-              <span>Start Interactive Walkthrough (6 Steps)</span>
+              <span>Walkthrough (6 Steps)</span>
             </button>
             <span className="text-[11.5px] text-muted leading-snug">
-              Or drag and drop a file anywhere · Up to 25 MB · Enforced local-only
+              Drag &amp; drop a file or press ⌘V · Up to 25 MB · Zero uploads
             </span>
           </div>
 
@@ -178,6 +195,11 @@ export const BlankCanvasGuide: React.FC<BlankCanvasGuideProps> = ({
                     <span className="text-[12px] font-semibold text-primary leading-tight">
                       {sample.title}
                     </span>
+                    {SAMPLE_META_TAGS[sample.id] && (
+                      <span className="text-[10.5px] tabular-nums text-secondary border border-subtle bg-surface-2 px-1.5 leading-[16px] rounded-[2px]">
+                        {SAMPLE_META_TAGS[sample.id]}
+                      </span>
+                    )}
                     <code className="text-[10.5px] text-muted truncate max-w-full">
                       {sample.fileName}
                     </code>
@@ -205,8 +227,13 @@ export const BlankCanvasGuide: React.FC<BlankCanvasGuideProps> = ({
             <WelcomePreviewGraphic />
           </div>
           <div className="border-t border-subtle bg-surface-2 px-3 py-2 text-[11px] text-secondary flex items-center justify-between gap-2">
-            <span>Local browser memory</span>
-            <code className="text-[10.5px] text-primary">connect-src &#39;none&#39;</code>
+            <span>Zero uploads · Local browser RAM</span>
+            <span
+              className="text-[10.5px] font-medium text-status-clear border border-status-clear-border bg-status-clear-bg px-1.5 leading-[16px] rounded-[2px] whitespace-nowrap"
+              title="Enforced by browser Content-Security-Policy (connect-src 'none') blocking all outbound network requests"
+            >
+              Enforced offline
+            </span>
           </div>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ClipboardPaste,
   Compass,
   FolderOpen,
   HelpCircle,
@@ -31,10 +32,11 @@ import { EntityHierarchyPane } from './components/EntityHierarchyPane.js';
 import { EntityInspector } from './components/EntityInspector.js';
 import { ViewerStatusBar } from './components/ViewerStatusBar.js';
 import { BlankCanvasGuide } from './components/BlankCanvasGuide.js';
+import { PasteOntologyModal } from './components/PasteOntologyModal.js';
 import { TOUR_STEPS, WalkthroughTour } from './components/WalkthroughTour.js';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const CHEM_SYNTHESIS_IRI = 'http://leurn.co/ontologies/precursor-triage#ChemicalSynthesis';
+const PROD_BATCH_IRI = 'http://leurn.co/ontologies/precursor-triage#ProductionBatch';
 
 const DEFAULT_LEFT_W = 264;
 const DEFAULT_RIGHT_W = 320;
@@ -235,6 +237,7 @@ export const App: React.FC = () => {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [pasteModalOpen, setPasteModalOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStepIndex, setTourStepIndex] = useState(0);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -275,7 +278,7 @@ export const App: React.FC = () => {
     document.documentElement.classList.toggle('dark', theme === 'night');
   }, [theme]);
 
-  // Track viewport width and auto-collapse sidebars when crossing into mobile
+  // Track viewport width and enforce responsive single-sidebar / collapsed rules
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onResize = () => {
@@ -286,6 +289,9 @@ export const App: React.FC = () => {
       if (prevWidth >= MOBILE_BREAKPOINT && nextWidth < MOBILE_BREAKPOINT) {
         setLeftOpen(false);
         setRightOpen(false);
+      } else if (prevWidth >= DESKTOP_BREAKPOINT && nextWidth < DESKTOP_BREAKPOINT) {
+        // On tablet (768–1023px), keep at most one sidebar open so canvas stays >= 440px
+        setLeftOpen(false);
       }
     };
     window.addEventListener('resize', onResize);
@@ -415,19 +421,19 @@ export const App: React.FC = () => {
     if (!ontologyRef.current) return;
     setLeftOpen((prev) => {
       const next = !prev;
-      if (isMobile && next) setRightOpen(false);
+      if ((isMobile || isTablet) && next) setRightOpen(false);
       return next;
     });
-  }, [isMobile]);
+  }, [isMobile, isTablet]);
 
   const handleToggleRight = useCallback(() => {
     if (!ontologyRef.current) return;
     setRightOpen((prev) => {
       const next = !prev;
-      if (isMobile && next) setLeftOpen(false);
+      if ((isMobile || isTablet) && next) setLeftOpen(false);
       return next;
     });
-  }, [isMobile]);
+  }, [isMobile, isTablet]);
 
   const handleSelectFromHierarchy = useCallback(
     (iri: string | null, type?: EntityType) => {
@@ -536,14 +542,14 @@ export const App: React.FC = () => {
 
       if (step.actionHint === 'open-left') {
         setLeftOpen(true);
-        if (isMobile) setRightOpen(false);
-      } else if (step.actionHint === 'open-right-chem-synth') {
+        if (isMobile || isTablet) setRightOpen(false);
+      } else if (step.actionHint === 'open-right-prod-batch') {
         setRightOpen(true);
-        if (isMobile) setLeftOpen(false);
-        if (currentOnt.getEntity(CHEM_SYNTHESIS_IRI)) {
-          setSelectedEntityIri(CHEM_SYNTHESIS_IRI);
+        if (isMobile || isTablet) setLeftOpen(false);
+        if (currentOnt.getEntity(PROD_BATCH_IRI)) {
+          setSelectedEntityIri(PROD_BATCH_IRI);
           focusSeqRef.current += 1;
-          setFocusRequest({ iri: CHEM_SYNTHESIS_IRI, seq: focusSeqRef.current });
+          setFocusRequest({ iri: PROD_BATCH_IRI, seq: focusSeqRef.current });
         }
       } else if (step.target === 'canvas-subbar' || step.target === 'search-and-controls') {
         if (isMobile) {
@@ -552,7 +558,7 @@ export const App: React.FC = () => {
         }
       }
     },
-    [isMobile]
+    [isMobile, isTablet]
   );
 
   const handleStartWalkthrough = useCallback(() => {
@@ -580,6 +586,86 @@ export const App: React.FC = () => {
     setTourStepIndex(0);
     setTourOpen(true);
   }, [applyDefaultPanesForViewport]);
+
+  const handleParseText = useCallback(
+    (text: string, virtualFileName: string): string | null => {
+      try {
+        if (!text.trim()) {
+          return 'Snippet is empty.';
+        }
+        const byteLen = new TextEncoder().encode(text).length;
+        if (byteLen > MAX_FILE_BYTES) {
+          return `Snippet exceeds the 25 MB in-browser size guard.`;
+        }
+        const parsed = parseOntology(text, virtualFileName);
+        const parsedMetrics = computeOntologyMetrics(parsed);
+        if (
+          parsedMetrics.classes === 0 &&
+          parsedMetrics.objectProperties === 0 &&
+          parsedMetrics.dataProperties === 0 &&
+          parsedMetrics.namedIndividuals === 0 &&
+          parsedMetrics.totalAxioms === 0
+        ) {
+          return 'No OWL/RDF classes, properties, individuals, or axioms were recognized. Verify that the text uses Turtle (.ttl), RDF/XML (.owl/.rdf), JSON-LD (.jsonld), or Manchester Syntax (.omn).';
+        }
+        const wasBlank = ontologyRef.current === null;
+        const firstClass = parsed.getEntities('Class')[0]?.iri ?? null;
+        clearUrlHash();
+        setOntology(parsed);
+        setActiveSampleId(null);
+        setCustomFileName(virtualFileName);
+        setSelectedEntityIri(firstClass);
+        setFocusRequest(null);
+        setLayoutMode(initialLayoutForOntology(parsed));
+        setHistory([]);
+        setDefinedLensClassIri(null);
+        setMissingDefHighlightIris(null);
+        setParseError(null);
+        if (wasBlank) {
+          applyDefaultPanesForViewport();
+        }
+        return null;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown parse error.';
+        return `Could not parse snippet: ${message}`;
+      }
+    },
+    [applyDefaultPanesForViewport]
+  );
+
+  // Allow Ctrl/Cmd+V paste directly on the blank canvas to open the paste modal pre-checked
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (pasteModalOpen || ontologyRef.current !== null) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const pasted = e.clipboardData?.getData('text/plain') ?? '';
+      if (!pasted.trim()) return;
+      e.preventDefault();
+      const lower = pasted.toLowerCase();
+      const ext =
+        lower.startsWith('<?xml') || lower.includes('<rdf:rdf')
+          ? 'owl'
+          : pasted.trimStart().startsWith('{')
+          ? 'jsonld'
+          : /^(prefix:|ontology:|class:)/im.test(pasted)
+          ? 'omn'
+          : 'ttl';
+      const err = handleParseText(pasted, `pasted-snippet.${ext}`);
+      if (err) {
+        setParseError(err);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [pasteModalOpen, handleParseText]);
 
   const handleOpenFile = useCallback(
     (file: File) => {
@@ -756,6 +842,14 @@ export const App: React.FC = () => {
         keywords: 'upload load import open file turtle owl',
         icon: <FolderOpen size={12} strokeWidth={1.5} />,
         onSelect: () => fileInputRef.current?.click(),
+      },
+      {
+        id: 'paste-snippet',
+        label: 'Paste ontology snippet…',
+        sublabel: 'Turtle, RDF/XML, JSON-LD, Manchester',
+        keywords: 'paste clipboard snippet text turtle ttl owl jsonld omn',
+        icon: <ClipboardPaste size={12} strokeWidth={1.5} />,
+        onSelect: () => setPasteModalOpen(true),
       },
       ...SAMPLE_ONTOLOGIES.map((s) => ({
         id: `sample-${s.id}`,
@@ -998,6 +1092,7 @@ export const App: React.FC = () => {
             <BlankCanvasGuide
               samples={SAMPLE_ONTOLOGIES}
               onOpenFileClick={() => fileInputRef.current?.click()}
+              onOpenPasteModal={() => setPasteModalOpen(true)}
               onStartWalkthrough={handleStartWalkthrough}
               onSelectSample={handleSelectSample}
             />
@@ -1090,6 +1185,13 @@ export const App: React.FC = () => {
           actions={paletteActions}
         />
       )}
+
+      {/* Transient Local-Only Paste Ontology Snippet Modal */}
+      <PasteOntologyModal
+        isOpen={pasteModalOpen}
+        onClose={() => setPasteModalOpen(false)}
+        onParseText={handleParseText}
+      />
 
       {/* Transient 6-Step Interactive Feature Spotlight Walkthrough */}
       <WalkthroughTour

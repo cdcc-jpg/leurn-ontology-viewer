@@ -568,8 +568,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   }, 1400);
                 }
               }}
-              title="Copy shareable link to this entity"
-              aria-label="Copy shareable link"
+              title={copiedKey === 'deeplink' ? 'Link copied' : 'Copy shareable link to this entity'}
+              aria-label={copiedKey === 'deeplink' ? 'Link copied' : 'Copy shareable link'}
               className="btn btn-ghost w-[22px] h-[22px] min-h-[22px] p-0 shrink-0 text-muted hover:text-primary"
             >
               {copiedKey === 'deeplink' ? (
@@ -622,7 +622,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         {/* Identity & Semantics */}
         <div>
           <div className="wb-prop-row">
-            <span className="text-[11px] text-muted">CURIE</span>
+            <span className="text-[11px] text-muted" title="Compact prefixed identifier (short form of the full web URI)">
+              CURIE
+            </span>
             <div className="flex items-center justify-between gap-1 min-w-0">
               <code className="text-[11px] text-accent truncate" title={details.curieInfo.curie}>
                 {details.curieInfo.curie}
@@ -667,7 +669,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 
           {details.stratum && (
             <div className="wb-prop-row">
-              <span className="text-[11px] text-muted">BFO Stratum</span>
+              <span className="text-[11px] text-muted" title="Ontological reality layer in BFO 2020 (material, role, process, or information)">
+                BFO Stratum
+              </span>
               <span className="text-[11.5px] text-primary truncate" title={details.stratum.shortTag}>
                 {details.stratum.title}
               </span>
@@ -693,7 +697,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         {details.equivalentExpressions.length > 0 && (
           <div>
             <div className="wb-sec-hdr">
-              <span>Equivalent Classes (≡)</span>
+              <span title="Necessary and sufficient logical conditions defining this class">
+                Equivalent Classes (≡)
+              </span>
               <div className="flex items-center gap-1.5">
                 {onToggleDefinedLens && (
                   <button
@@ -754,7 +760,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         {details.superClassIris.length > 0 && (
           <div>
             <div className="wb-sec-hdr">
-              <span>Superclasses (⊑)</span>
+              <span title="Broader parent classes this concept inherits from">
+                Superclasses (⊑)
+              </span>
               <span className="tabular-nums text-muted font-normal">
                 {details.superClassIris.length}
               </span>
@@ -826,7 +834,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         {details.disjointIris.length > 0 && (
           <div>
             <div className="wb-sec-hdr">
-              <span>Disjoint Classes (⊥)</span>
+              <span title="Mutually exclusive sibling classes — an instance cannot belong to both">
+                Disjoint Classes (⊥)
+              </span>
               <span className="tabular-nums text-muted font-normal">
                 {details.disjointIris.length}
               </span>
@@ -854,7 +864,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         {details.referencedBy.length > 0 && (
           <div>
             <div className="wb-sec-hdr">
-              <span>Referenced By (Usages)</span>
+              <span title="Other classes and axioms in this file that mention this entity">
+                Referenced By (Usages)
+              </span>
               <span className="tabular-nums text-muted font-normal">
                 {details.referencedBy.length}
               </span>

@@ -17,7 +17,7 @@ export interface TourStep {
   title: string;
   body: string;
   placementHint: 'bottom' | 'top' | 'right' | 'left';
-  actionHint?: 'open-left' | 'open-right-chem-synth' | 'preview-3d';
+  actionHint?: 'open-left' | 'open-right-prod-batch' | 'preview-3d';
   cursorSelector: string;
   cursorCaption?: string;
   demoAction: TourDemoAction;
@@ -70,9 +70,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: 'inspector-pane',
     target: 'inspector-pane',
     title: 'Read-Only Axiom Inspector',
-    body: 'Review Label or CURIE headers, formal definitions, Equivalent Classes, and Disjoint Classes for the active entity. On Chemical Synthesis, Referenced By (Usages) links to Manufacturer Role and Production Batch, alongside [Manchester | Turtle] frames and Overview stats.',
+    body: 'Review Label or CURIE headers, formal definitions, Scope Notes, Equivalent Classes (with Funnel Lens), and Disjoint Classes for Production Batch. Referenced By (Usages) links to Forensic Specimen, alongside [Manchester | Turtle] frames and Overview stats.',
     placementHint: 'left',
-    actionHint: 'open-right-chem-synth',
+    actionHint: 'open-right-prod-batch',
     cursorSelector: '[data-tour-cursor="inspector-frame-toggle"]',
     cursorCaption: 'Expand Manchester frame',
     demoAction: 'expand-frame',

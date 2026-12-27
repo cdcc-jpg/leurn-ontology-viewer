@@ -56,13 +56,13 @@ const LAYOUT_SEGMENTS: Array<{
   { id: 'strata-3d', label: 'Strata 3D', mode: 'cutaway-25d', matches: (m) => m === 'cutaway-25d' },
 ];
 
-const BFO_LEGEND_ITEMS: Array<{ kind: PriorySigilKind; label: string }> = [
-  { kind: 'cont', label: 'Continuant' },
-  { kind: 'proc', label: 'Process / Occurrent' },
-  { kind: 'role', label: 'Realizable / Role' },
-  { kind: 'gdc', label: 'Information (GDC/ICE)' },
-  { kind: 'qual', label: 'Quality' },
-  { kind: 'ind', label: 'Individual' },
+const BFO_LEGEND_ITEMS: Array<{ kind: PriorySigilKind; label: string; gloss: string }> = [
+  { kind: 'cont', label: 'Continuant', gloss: 'Things & materials' },
+  { kind: 'proc', label: 'Process / Occurrent', gloss: 'Events & activities' },
+  { kind: 'role', label: 'Realizable / Role', gloss: 'Functions & roles' },
+  { kind: 'gdc', label: 'Information (GDC/ICE)', gloss: 'Records & specs' },
+  { kind: 'qual', label: 'Quality', gloss: 'Measurable attributes' },
+  { kind: 'ind', label: 'Individual', gloss: 'Named instances' },
 ];
 
 const OWL_SYMBOL_ITEMS: Array<{ symbol: string; label: string }> = [
@@ -81,6 +81,7 @@ const SHORTCUT_ITEMS: Array<{ keys: string; label: string }> = [
   { keys: '⌘O', label: 'Open file' },
   { keys: '⌘0', label: 'Fit view' },
   { keys: 'F', label: 'Focus selected' },
+  { keys: 'Drag (3D)', label: 'Orbit · ⌘+Drag: Move' },
   { keys: '+ / -', label: 'Zoom' },
   { keys: '⌘B', label: 'Toggle tree' },
   { keys: 'H', label: 'Presentation mode' },
@@ -290,7 +291,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
         value={layoutMode}
         disabled={!hasOntology}
         onChange={(e) => onChangeLayoutMode(e.target.value as ViewerLayoutMode)}
-        className="sm:hidden h-[24px] min-h-[24px] max-w-[66px] text-[11px] px-1 bg-surface-1 text-primary border border-subtle rounded-[2px] shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+        className="sm:hidden h-[24px] min-h-[24px] max-w-[84px] text-[11px] px-1 bg-surface-1 text-primary border border-subtle rounded-[2px] shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
       >
         {LAYOUT_SEGMENTS.map((seg) => (
           <option key={seg.id} value={seg.mode}>
@@ -385,6 +386,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
           type="button"
           onClick={onToggleLeft}
           disabled={!hasOntology}
+          aria-label="Toggle hierarchy pane"
           aria-pressed={hasOntology && leftOpen}
           title={
             !hasOntology
@@ -403,6 +405,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
           type="button"
           onClick={onToggleRight}
           disabled={!hasOntology}
+          aria-label="Toggle inspector pane"
           aria-pressed={hasOntology && rightOpen}
           title={
             !hasOntology
@@ -494,12 +497,15 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
             {BFO_LEGEND_ITEMS.map((item) => (
               <div
                 key={item.kind}
-                className="flex items-center gap-2 px-2.5 py-1 border-b border-subtle"
+                className="flex items-center justify-between gap-2 px-2.5 py-1 border-b border-subtle"
               >
-                <span className="w-[16px] inline-flex items-center justify-center shrink-0">
-                  <PriorySigil kind={item.kind} />
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="w-[16px] inline-flex items-center justify-center shrink-0">
+                    <PriorySigil kind={item.kind} />
+                  </span>
+                  <span className="text-[11.5px] text-primary truncate">{item.label}</span>
                 </span>
-                <span className="text-[11.5px] text-primary">{item.label}</span>
+                <span className="text-[10.5px] text-muted shrink-0">{item.gloss}</span>
               </div>
             ))}
           </div>

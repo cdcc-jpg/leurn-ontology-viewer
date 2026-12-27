@@ -283,7 +283,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   const [activeProfileId, setActiveProfileId] = useState<string>(detectedProfile.id);
   const [isolatedStratumId, setIsolatedStratumId] = useState<string | null>(null);
   const [camera3D, setCamera3D] = useState<Camera3DState>({ ...VIEWER_DEFAULT_CAMERA_3D });
-  const [dragMode3D, setDragMode3D] = useState<'orbit' | 'pan'>('pan');
+  const [dragMode3D, setDragMode3D] = useState<'orbit' | 'pan'>('orbit');
   const [isAutoOrbiting, setIsAutoOrbiting] = useState(false);
   const [edgeVisibility3D, setEdgeVisibility3D] = useState<'smart' | 'cross' | 'all'>('smart');
 
@@ -296,6 +296,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   const dragRef = useRef<DragState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const lastAutoFitKeyRef = useRef<string>('');
+  const userAdjustedCameraRef = useRef<boolean>(false);
+  const lastFittedViewportRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   // Build full read-only graph model
   const fullGraph = useMemo(
@@ -634,6 +636,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       const zoom = clampZoom(Math.min(1.15, availW / bw, availH / bh));
       const cx = (bounds.minX + bounds.maxX) / 2;
       const cy = (bounds.minY + bounds.maxY) / 2;
+      lastFittedViewportRef.current = { w: viewportSize.width, h: viewportSize.height };
       setTransform({
         zoom,
         x: viewportSize.width / 2 - cx * zoom,
@@ -644,20 +647,37 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   );
 
   const fitToView = useCallback(() => {
+    userAdjustedCameraRef.current = false;
     fitBoundsToViewport(worldBounds);
   }, [fitBoundsToViewport, worldBounds]);
 
-  // Auto-fit when ontology, layout mode, or scope changes (wait for real viewport measurement)
-  const autoFitKey = `${effectiveOntKey}::${layoutMode}::${scope}::${activeProfileId}`;
+  // Auto-fit when ontology, layout mode, scope, hops, or viewport dimensions change
+  const autoFitKey = `${effectiveOntKey}::${layoutMode}::${scope}::${subgraphHops}::${activeProfileId}`;
   useEffect(() => {
     if (positionedNodes.length === 0 || !viewportMeasured) return;
-    if (lastAutoFitKeyRef.current !== autoFitKey) {
-      lastAutoFitKeyRef.current = autoFitKey;
+    const keyChanged = lastAutoFitKeyRef.current !== autoFitKey;
+    const resizedMeaningfully =
+      !userAdjustedCameraRef.current &&
+      (Math.abs(viewportSize.width - lastFittedViewportRef.current.w) > 24 ||
+        Math.abs(viewportSize.height - lastFittedViewportRef.current.h) > 24);
+    if (keyChanged || resizedMeaningfully) {
+      if (keyChanged) {
+        lastAutoFitKeyRef.current = autoFitKey;
+        userAdjustedCameraRef.current = false;
+      }
       if (!pendingFocusIriRef.current) {
         fitBoundsToViewport(worldBounds);
       }
     }
-  }, [autoFitKey, positionedNodes.length, viewportMeasured, worldBounds, fitBoundsToViewport]);
+  }, [
+    autoFitKey,
+    positionedNodes.length,
+    viewportMeasured,
+    viewportSize.width,
+    viewportSize.height,
+    worldBounds,
+    fitBoundsToViewport,
+  ]);
 
   // Zoom anchored at screen point
   const zoomAtPoint = useCallback(
@@ -959,6 +979,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     (e: React.WheelEvent<HTMLDivElement>) => {
       e.preventDefault();
       cancelPanAnimation();
+      userAdjustedCameraRef.current = true;
       if (layoutMode === 'cutaway-25d' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
         // Trackpad / wheel Z-elevation adjustment
         const dz = e.deltaY * 0.9;
@@ -1039,12 +1060,14 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.hasMoved = true;
 
       if (drag.kind === 'pan') {
+        userAdjustedCameraRef.current = true;
         setTransform((prev) => ({
           ...prev,
           x: drag.startTransformX + dx,
           y: drag.startTransformY + dy,
         }));
       } else if (drag.kind === 'orbit') {
+        userAdjustedCameraRef.current = true;
         setIsAutoOrbiting(false);
         setCamera3D((prev) => ({
           ...prev,
@@ -1277,6 +1300,10 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
 
   // Active highlight set for spotlighting connected edges
   const activeFocusIri = hoveredNodeId ?? selectedEntityIri;
+
+  // Container-aware sub-toolbar compaction (prevents clipping on 1280px laptops, 768px tablets & 390px phones)
+  const isCompactBar = viewportSize.width < 920;
+  const isTightBar = viewportSize.width < 700;
 
   const renderEdgeStrokeColor = (edge: GraphEdge, isSpotlit: boolean): string => {
     if (isSpotlit) return tokens.accentPrimary;
@@ -1617,6 +1644,13 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
     [activeProfile]
   );
 
+  const isolatedStratumObj = isolatedStratumId
+    ? sortedStrataTopDown.find((s) => s.id === isolatedStratumId) ?? null
+    : null;
+  const showActiveScopeBanner =
+    fullGraph.nodes.length > 0 &&
+    (scope !== 'full' || isolatedStratumObj !== null);
+
   // Determine 3D deck ordering by paintIdx (ground to top)
   const decksBottomUp = useMemo(() => {
     if (layoutMode !== 'cutaway-25d') return [];
@@ -1710,66 +1744,71 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   ? 'bg-accent text-accent-text font-semibold'
                   : 'text-secondary hover:text-primary hover:bg-surface-2'
               }`}
-              title="Gravitational dependency focus around selected entity"
+              title="Dependency view: show classes linked to the selected entity"
+              aria-label="Dependency focus"
             >
               <Crosshair size={11} strokeWidth={1.5} />
-              <span className="hidden sm:inline">Deps</span>
+              {!isCompactBar && <span>Deps</span>}
             </button>
           </div>
 
-          {/* Inline Strata Floor Strip (only in strata-2d / cutaway-25d on tablet/desktop) */}
+          {/* Inline Strata Floor Strip (hidden when canvas is tight; accessible via Display popover) */}
           {(layoutMode === 'strata-2d' || layoutMode === 'cutaway-25d') && (
             <>
-              <div className="hidden md:block h-3.5 w-px bg-subtle shrink-0" />
-              <div
-                role="group"
-                aria-label="Focus Stratum Floor"
-                className="hidden md:flex items-center bg-surface-1 border border-subtle rounded-[2px] shrink-0"
-              >
-                <button
-                  type="button"
-                  data-testid="strata-isolate-all"
-                  aria-pressed={!isolatedStratumId}
-                  onClick={() => {
-                    if (!isolatedStratumId && layoutMode === 'cutaway-25d') {
-                      handleResetView3D();
-                    } else {
-                      handleToggleIsolateStratum('');
-                    }
-                  }}
-                  title="Show & frame all strata"
-                  className={`h-[22px] px-1.5 rounded-none border-r border-subtle text-[11px] font-medium transition-colors ${
-                    !isolatedStratumId
-                      ? 'bg-accent text-accent-text font-semibold'
-                      : 'text-secondary hover:text-primary hover:bg-surface-2'
-                  }`}
-                >
-                  All
-                </button>
-                {sortedStrataTopDown.map((s, sIdx) => {
-                  const isSolo = isolatedStratumId === s.id;
-                  return (
+              {!isTightBar && (
+                <>
+                  <div className="h-3.5 w-px bg-subtle shrink-0" />
+                  <div
+                    role="group"
+                    aria-label="Focus Stratum Floor"
+                    className="flex items-center bg-surface-1 border border-subtle rounded-[2px] shrink-0"
+                  >
                     <button
-                      key={s.id}
                       type="button"
-                      data-testid={`strata-isolate-${s.id}`}
-                      aria-pressed={isSolo}
-                      onClick={() => handleToggleIsolateStratum(s.id)}
-                      title={`${s.title} — click to isolate floor`}
-                      className={`h-[22px] px-1.5 rounded-none text-[11px] tabular-nums font-medium flex items-center gap-1 transition-colors ${
-                        sIdx < sortedStrataTopDown.length - 1 ? 'border-r border-subtle' : ''
-                      } ${
-                        isSolo
+                      data-testid="strata-isolate-all"
+                      aria-pressed={!isolatedStratumId}
+                      onClick={() => {
+                        if (!isolatedStratumId && layoutMode === 'cutaway-25d') {
+                          handleResetView3D();
+                        } else {
+                          handleToggleIsolateStratum('');
+                        }
+                      }}
+                      title="Show & frame all reality layers"
+                      className={`h-[22px] px-1.5 rounded-none border-r border-subtle text-[11px] font-medium transition-colors ${
+                        !isolatedStratumId
                           ? 'bg-accent text-accent-text font-semibold'
                           : 'text-secondary hover:text-primary hover:bg-surface-2'
                       }`}
                     >
-                      <PriorySigil kind={s.sigilKind} />
-                      <span>{getStratumFloorBadge(s)}</span>
+                      All
                     </button>
-                  );
-                })}
-              </div>
+                    {sortedStrataTopDown.map((s, sIdx) => {
+                      const isSolo = isolatedStratumId === s.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          data-testid={`strata-isolate-${s.id}`}
+                          aria-pressed={isSolo}
+                          onClick={() => handleToggleIsolateStratum(s.id)}
+                          title={`${s.title} — click to solo this layer`}
+                          className={`h-[22px] px-1.5 rounded-none text-[11px] tabular-nums font-medium flex items-center gap-1 transition-colors ${
+                            sIdx < sortedStrataTopDown.length - 1 ? 'border-r border-subtle' : ''
+                          } ${
+                            isSolo
+                              ? 'bg-accent text-accent-text font-semibold'
+                              : 'text-secondary hover:text-primary hover:bg-surface-2'
+                          }`}
+                        >
+                          <PriorySigil kind={s.sigilKind} />
+                          <span>{getStratumFloorBadge(s)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
 
               {layoutMode === 'cutaway-25d' && (
                 <>
@@ -1783,7 +1822,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                       data-testid="strata-3d-pan-toggle"
                       aria-pressed={dragMode3D === 'pan'}
                       onClick={() => setDragMode3D('pan')}
-                      title="Drag: Move · Cmd+Drag: Orbit · Option+Drag or Cmd+Scroll: Z-elevation"
+                      title="Drag: Move · Cmd/Ctrl+Drag: Orbit · Option+Drag: Z-elevation"
+                      aria-label="Move 3D view"
                       className={`h-[22px] px-1.5 rounded-none border-r border-subtle text-[11px] flex items-center gap-1 transition-colors ${
                         dragMode3D === 'pan'
                           ? 'bg-accent text-accent-text font-semibold'
@@ -1791,14 +1831,15 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                       }`}
                     >
                       <Hand size={11} strokeWidth={1.5} />
-                      <span className="hidden md:inline">Move</span>
+                      {!isCompactBar && <span>Move</span>}
                     </button>
                     <button
                       type="button"
                       data-testid="strata-3d-orbit-toggle"
                       aria-pressed={dragMode3D === 'orbit'}
                       onClick={() => setDragMode3D('orbit')}
-                      title="Drag: Orbit · Cmd+Drag: Move · Option+Drag or Cmd+Scroll: Z-elevation"
+                      title="Drag: Orbit · Cmd/Ctrl+Drag: Move · Option+Drag: Z-elevation"
+                      aria-label="Orbit 3D view"
                       className={`h-[22px] px-1.5 rounded-none text-[11px] flex items-center gap-1 transition-colors ${
                         dragMode3D === 'orbit'
                           ? 'bg-accent text-accent-text font-semibold'
@@ -1806,7 +1847,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                       }`}
                     >
                       <Orbit size={11} strokeWidth={1.5} />
-                      <span className="hidden md:inline">Orbit</span>
+                      {!isCompactBar && <span>Orbit</span>}
                     </button>
                   </div>
 
@@ -2038,7 +2079,8 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
                   : 'bg-surface-1 border-subtle text-secondary hover:text-primary hover:border-strong'
               }`}
             >
-              <span>Display</span>
+              <SlidersHorizontal size={11} strokeWidth={1.5} />
+              {!isCompactBar && <span>Display</span>}
               {nonDefaultDisplayCount > 0 && (
                 <span className="tabular-nums opacity-75">{nonDefaultDisplayCount}</span>
               )}
@@ -2179,7 +2221,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
               }`}
             >
               <Download size={11} strokeWidth={1.5} />
-              <span className="hidden sm:inline">Export</span>
+              {!isCompactBar && <span>Export</span>}
               <ChevronDown size={10} strokeWidth={1.5} />
             </button>
 
@@ -2260,17 +2302,23 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           <button
             type="button"
             data-testid="canvas-zoom-out"
-            onClick={() => zoomAtPoint(transform.zoom / 1.2)}
+            onClick={() => {
+              userAdjustedCameraRef.current = true;
+              zoomAtPoint(transform.zoom / 1.2);
+            }}
             title="Zoom out (-)"
             aria-label="Zoom out"
-            className="hidden sm:flex w-[22px] h-[22px] rounded-[2px] border border-subtle bg-surface-1 hover:bg-surface-3 text-secondary hover:text-primary items-center justify-center"
+            className={`${isTightBar ? 'hidden' : 'flex'} w-[22px] h-[22px] rounded-[2px] border border-subtle bg-surface-1 hover:bg-surface-3 text-secondary hover:text-primary items-center justify-center`}
           >
             <Minus size={12} strokeWidth={1.5} />
           </button>
           <button
             type="button"
             data-testid="canvas-zoom-reset"
-            onClick={() => zoomAtPoint(1)}
+            onClick={() => {
+              userAdjustedCameraRef.current = true;
+              zoomAtPoint(1);
+            }}
             title="Reset zoom to 100%"
             className="h-[22px] min-w-[38px] sm:min-w-[40px] px-1 rounded-[2px] border border-subtle bg-surface-1 hover:bg-surface-3 text-[11px] tabular-nums text-primary font-medium"
           >
@@ -2279,10 +2327,13 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           <button
             type="button"
             data-testid="canvas-zoom-in"
-            onClick={() => zoomAtPoint(transform.zoom * 1.2)}
+            onClick={() => {
+              userAdjustedCameraRef.current = true;
+              zoomAtPoint(transform.zoom * 1.2);
+            }}
             title="Zoom in (+)"
             aria-label="Zoom in"
-            className="hidden sm:flex w-[22px] h-[22px] rounded-[2px] border border-subtle bg-surface-1 hover:bg-surface-3 text-secondary hover:text-primary items-center justify-center"
+            className={`${isTightBar ? 'hidden' : 'flex'} w-[22px] h-[22px] rounded-[2px] border border-subtle bg-surface-1 hover:bg-surface-3 text-secondary hover:text-primary items-center justify-center`}
           >
             <Plus size={12} strokeWidth={1.5} />
           </button>
@@ -2298,6 +2349,35 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Slim Active Scope / Isolated Floor Banner */}
+      {showActiveScopeBanner && (
+        <div
+          data-testid="active-scope-banner"
+          className="h-[22px] min-h-[22px] px-2.5 flex items-center justify-between gap-2 bg-surface-2 border-b border-subtle text-[11px] text-secondary shrink-0"
+        >
+          <span className="truncate tabular-nums">
+            Showing <strong className="text-primary font-semibold">{positionedNodes.length}</strong> of{' '}
+            {fullGraph.nodes.length} entities
+            {scope === 'subgraph' ? ` · Focus (${subgraphHops} hop${subgraphHops > 1 ? 's' : ''})` : ''}
+            {scope === 'gravity' ? ' · Dependency focus' : ''}
+            {isolatedStratumObj ? ` · Isolated layer: ${isolatedStratumObj.title}` : ''}
+          </span>
+          <button
+            type="button"
+            data-testid="reset-canvas-scope-btn"
+            onClick={() => {
+              setScope('full');
+              setGravityRootIri(null);
+              setIsolatedStratumId(null);
+              userAdjustedCameraRef.current = false;
+            }}
+            className="text-[11px] font-medium text-accent hover:underline whitespace-nowrap shrink-0 cursor-pointer bg-transparent border-0 p-0"
+          >
+            Show all
+          </button>
+        </div>
+      )}
 
       {/* Docked Large-Ontology Scale Guardrail Banner */}
       {fullGraph.nodes.length > LARGE_GRAPH_NODE_THRESHOLD &&
