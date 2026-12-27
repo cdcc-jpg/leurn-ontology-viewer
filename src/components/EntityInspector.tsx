@@ -1182,6 +1182,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           <div className="wb-sec-hdr">
             <button
               type="button"
+              data-testid="inspector-frame-toggle"
+              data-tour-cursor="inspector-frame-toggle"
               onClick={() => setManchesterOpen((prev) => !prev)}
               aria-expanded={manchesterOpen}
               className="flex items-center gap-1 min-w-0 text-left text-secondary hover:text-primary"

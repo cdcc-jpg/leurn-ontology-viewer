@@ -249,6 +249,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
         </button>
 
         <select
+          data-tour-cursor="sample-switcher"
           aria-label="Active sample ontology"
           value={customFileName ? '__custom__' : activeSampleId ?? '__none__'}
           onChange={(e) => {
@@ -314,6 +315,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
             <button
               key={seg.id}
               type="button"
+              data-tour-cursor={`layout-${seg.id}`}
               disabled={!hasOntology}
               onClick={() => onChangeLayoutMode(seg.mode)}
               aria-pressed={active}
@@ -343,6 +345,7 @@ export const ViewerToolbar: React.FC<ViewerToolbarProps> = ({
       >
         <button
           type="button"
+          data-tour-cursor="search-trigger"
           onClick={onOpenPalette}
           disabled={!hasOntology}
           className="btn btn-secondary h-[24px] min-h-[24px] w-[24px] xl:w-auto px-0 xl:px-2 text-[11.5px] text-secondary hover:text-primary shrink-0"
