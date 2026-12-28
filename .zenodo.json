@@ -1,0 +1,42 @@
+{
+  "upload_type": "software",
+  "title": "Leurn Ontology Viewer",
+  "description": "Free, zero-upload, offline-enforced browser visualiser for inspecting OWL 2, Turtle, RDF/XML, JSON-LD, Manchester OWL, and BFO 2020 ontologies locally. Supports 2D stratified and 3D strata views, class and property inspection, interactive object-property edges, and contextual disjointness views directly in the browser.",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Dhollande, Clément",
+      "affiliation": "Leurn Ltd"
+    }
+  ],
+  "keywords": [
+    "OWL 2",
+    "BFO 2020",
+    "RDF",
+    "Turtle",
+    "RDF/XML",
+    "JSON-LD",
+    "Manchester OWL",
+    "Ontology Visualisation",
+    "Knowledge Graph",
+    "Semantic Web"
+  ],
+  "related_identifiers": [
+    {
+      "scheme": "url",
+      "identifier": "https://viewer.leurn.co/",
+      "relation": "isIdenticalTo"
+    },
+    {
+      "scheme": "url",
+      "identifier": "https://www.leurn.co/ontology-workbench",
+      "relation": "isDocumentedBy"
+    },
+    {
+      "scheme": "url",
+      "identifier": "https://www.leurn.co/",
+      "relation": "isPartOf"
+    }
+  ]
+}

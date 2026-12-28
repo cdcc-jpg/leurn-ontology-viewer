@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use Leurn Ontology Viewer in research, documentation, or engineering work, please cite it using the metadata below."
+type: software
+title: "Leurn Ontology Viewer"
+abstract: "Zero-upload, offline-enforced browser visualiser for inspecting OWL 2, Turtle, RDF/XML, JSON-LD, Manchester OWL, and BFO 2020 ontologies locally."
+version: "1.4.4"
+date-released: "2026-12-28"
+license: "MIT"
+url: "https://viewer.leurn.co"
+repository-code: "https://github.com/cdcc-jpg/leurn-ontology-viewer"
+authors:
+  - family-names: "Dhollande"
+    given-names: "Clément"
+    affiliation: "Leurn Ltd"
+keywords:
+  - "OWL 2"
+  - "BFO 2020"
+  - "RDF"
+  - "Turtle"
+  - "RDF/XML"
+  - "JSON-LD"
+  - "Manchester OWL"
+  - "Ontology Visualisation"
+  - "Knowledge Graph"
+  - "Semantic Web"
