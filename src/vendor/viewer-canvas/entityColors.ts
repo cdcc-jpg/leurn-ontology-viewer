@@ -223,12 +223,12 @@ function buildSigilStyling(
   badgeText: string,
 ): EntityStyling {
   const accentMap: Record<'cont' | 'proc' | 'role' | 'gdc' | 'qual' | 'ind', [string, string]> = {
-    cont: ['#9e6b22', '#dfb068'],
-    proc: ['#336699', '#7ea8d8'],
-    role: ['#7552a3', '#b298dc'],
-    gdc: ['#287078', '#6ec1cb'],
-    qual: ['#965562', '#d9919f'],
-    ind: ['#347555', '#78ba9a'],
+    cont: ['#7d5d22', '#d2bc8b'],
+    proc: ['#36516b', '#8aa8c7'],
+    role: ['#6d558e', '#b49dd1'],
+    gdc: ['#2e5c5e', '#7ab2b4'],
+    qual: ['#874957', '#cc94a2'],
+    ind: ['#33634c', '#7eb398'],
   };
   return {
     bg: 'var(--bg-surface-1)',
@@ -271,7 +271,7 @@ export function getEntityStyling(
       badgeBg: 'var(--bg-surface-2)',
       badgeBorder: 'var(--border-subtle)',
       badgeText: 'None',
-      accent: isDark ? '#8d94a6' : '#666259',
+      accent: isDark ? '#8b919c' : '#585f69',
     };
   }
 
@@ -285,7 +285,7 @@ export function getEntityStyling(
       badgeBg: 'var(--status-avoid-bg)',
       badgeBorder: 'var(--status-avoid-border)',
       badgeText: 'owl:Nothing',
-      accent: isDark ? '#ee9aa8' : '#942c40',
+      accent: isDark ? '#df8e99' : '#86323e',
     };
   }
 
@@ -416,7 +416,7 @@ export function getDefinedStatusStyling(
       badgeBg: 'rgb(var(--accent-primary-rgb) / 0.12)',
       badgeBorder: 'rgb(var(--accent-primary-rgb) / 0.30)',
       badgeText: 'Defined',
-      accent: isDark ? '#7ea4d4' : '#3b6694',
+      accent: isDark ? '#c8ab6f' : '#7d5d22',
     };
   }
   const base = getEntityStyling({ iri: '', type: 'Class', bfoCategory: 'Other' }, isDark, false);

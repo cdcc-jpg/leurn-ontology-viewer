@@ -1,77 +1,83 @@
 /*
- * Priory Design System Tokens (Daylight & Nocturne).
+ * Leurn Limestone Paper & Charcoal Slate Design System Tokens.
  * Canonical CSS custom properties shared across viewer and studio apps.
  * Zero base element resets, zero Tailwind directives, zero external assets.
  */
 
 :root, .theme-day, .light, body.vscode-light {
-  --bg-canvas: #f5f2eb;
-  --bg-surface-1: #fcfaf5;
-  --bg-surface-2: #f3efe6;
-  --bg-surface-3: #e9e4d8;
-  --border-subtle: #ded8ca;
-  --border-strong: #c7beae;
-  --text-primary: #252830;
-  --text-secondary: #484d59;
-  --text-muted: #666259;
+  --bg-canvas: #e6e8ea;
+  --bg-surface-1: #eef0f2;
+  --bg-surface-2: #e1e4e7;
+  --bg-surface-3: #d6dade;
+  --border-subtle: #c9cdd2;
+  --border-strong: #b1b6bd;
+  --text-primary: #14161a;
+  --text-secondary: #3b4048;
+  --text-muted: #585f69;
 
-  --accent-primary: #3b6694;
-  --accent-hover: #2f537a;
-  --accent-text: #fcfaf5;
-  --accent-ochre: #b88438;
-  --accent-entail: #4a78a8;
+  --accent-primary: #7d5d22;
+  --accent-hover: #634818;
+  --accent-text: #f4f1ea;
+  --accent-ochre: #9a7634;
+  --accent-gilt: #d2bc8b;
+  --accent-entail: #36516b;
 
-  --status-clear: #3d8b66;
-  --status-clear-bg: #e7f3ed;
-  --status-clear-border: #b5dac6;
-  --status-warn: #b88438;
-  --status-warn-bg: #f6eedb;
-  --status-warn-border: #e0cba0;
-  --status-avoid: #942c40;
-  --status-avoid-bg: #f6dfe3;
-  --status-avoid-border: #e5b2bc;
+  --status-clear: #33634c;
+  --status-clear-bg: #dde8e2;
+  --status-clear-border: #aac5b8;
+  --status-warn: #8d5333;
+  --status-warn-bg: #ece0d8;
+  --status-warn-border: #d1b4a3;
+  --status-avoid: #86323e;
+  --status-avoid-bg: #ecd9dc;
+  --status-avoid-border: #cfa3aa;
 
   /* RGB triplets for Tailwind opacity modifiers */
-  --bg-canvas-rgb: 245 242 235;
-  --bg-surface-1-rgb: 252 250 245;
-  --bg-surface-2-rgb: 243 239 230;
-  --bg-surface-3-rgb: 233 228 216;
-  --border-subtle-rgb: 222 216 202;
-  --border-strong-rgb: 199 190 174;
-  --text-primary-rgb: 37 40 48;
-  --text-secondary-rgb: 72 77 89;
-  --text-muted-rgb: 102 98 89;
-  --accent-primary-rgb: 59 102 148;
-  --accent-hover-rgb: 47 83 122;
-  --accent-text-rgb: 252 250 245;
-  --accent-ochre-rgb: 184 132 56;
-  --accent-entail-rgb: 74 120 168;
-  --status-clear-rgb: 61 139 102;
-  --status-warn-rgb: 184 132 56;
-  --status-avoid-rgb: 148 44 64;
+  --bg-canvas-rgb: 230 232 234;
+  --bg-surface-1-rgb: 238 240 242;
+  --bg-surface-2-rgb: 225 228 231;
+  --bg-surface-3-rgb: 214 218 222;
+  --border-subtle-rgb: 201 205 210;
+  --border-strong-rgb: 177 182 189;
+  --text-primary-rgb: 20 22 26;
+  --text-secondary-rgb: 59 64 72;
+  --text-muted-rgb: 88 95 105;
+  --accent-primary-rgb: 125 93 34;
+  --accent-hover-rgb: 99 72 24;
+  --accent-text-rgb: 244 241 234;
+  --accent-ochre-rgb: 154 118 52;
+  --accent-gilt-rgb: 210 188 139;
+  --accent-entail-rgb: 54 81 107;
+  --status-clear-rgb: 51 99 76;
+  --status-warn-rgb: 141 83 51;
+  --status-avoid-rgb: 134 50 62;
 
-  /* Tier 2 BFO Semiotics (9% Daylight tint) */
-  --sigil-cont-fg: #9e6b22;
-  --sigil-cont-bg: rgba(158, 107, 34, 0.09);
-  --sigil-cont-bd: rgba(158, 107, 34, 0.30);
-  --sigil-proc-fg: #336699;
-  --sigil-proc-bg: rgba(51, 102, 153, 0.09);
-  --sigil-proc-bd: rgba(51, 102, 153, 0.30);
-  --sigil-role-fg: #7552a3;
-  --sigil-role-bg: rgba(117, 82, 163, 0.09);
-  --sigil-role-bd: rgba(117, 82, 163, 0.30);
-  --sigil-gdc-fg: #287078;
-  --sigil-gdc-bg: rgba(40, 112, 120, 0.09);
-  --sigil-gdc-bd: rgba(40, 112, 120, 0.30);
-  --sigil-qual-fg: #965562;
-  --sigil-qual-bg: rgba(150, 85, 98, 0.09);
-  --sigil-qual-bd: rgba(150, 85, 98, 0.30);
-  --sigil-ind-fg: #347555;
-  --sigil-ind-bg: rgba(52, 117, 85, 0.09);
-  --sigil-ind-bd: rgba(52, 117, 85, 0.30);
+  /* Tier 2 BFO Semiotics (Limestone Paper) */
+  --sigil-cont-fg: #7d5d22;
+  --sigil-cont-bg: rgba(154, 118, 52, 0.11);
+  --sigil-cont-bd: rgba(154, 118, 52, 0.36);
+  --sigil-proc-fg: #36516b;
+  --sigil-proc-bg: rgba(54, 81, 107, 0.10);
+  --sigil-proc-bd: rgba(54, 81, 107, 0.34);
+  --sigil-role-fg: #6d558e;
+  --sigil-role-bg: rgba(109, 85, 142, 0.10);
+  --sigil-role-bd: rgba(109, 85, 142, 0.34);
+  --sigil-gdc-fg: #2e5c5e;
+  --sigil-gdc-bg: rgba(46, 92, 94, 0.10);
+  --sigil-gdc-bd: rgba(46, 92, 94, 0.34);
+  --sigil-qual-fg: #874957;
+  --sigil-qual-bg: rgba(135, 73, 87, 0.10);
+  --sigil-qual-bd: rgba(135, 73, 87, 0.34);
+  --sigil-ind-fg: #33634c;
+  --sigil-ind-bg: rgba(51, 99, 76, 0.10);
+  --sigil-ind-bd: rgba(51, 99, 76, 0.34);
 
-  --graph-dot-color: rgba(102, 98, 89, 0.22);
-  --shadow-popover: 0 4px 16px rgba(37, 40, 48, 0.14);
+  --graph-dot-color: rgba(20, 22, 26, 0.14);
+  --shadow-popover: 0 10px 28px -6px rgba(20, 22, 26, 0.16), 0 2px 6px -1px rgba(20, 22, 26, 0.08);
+
+  --paper-shadow-rgb: 215, 219, 223;
+  --paper-base-rgb: 230, 232, 234;
+  --paper-lit-rgb: 245, 242, 235;
 
   --bg-active-row: rgb(var(--accent-primary-rgb) / 0.11);
   --bg-active-drawer: var(--bg-surface-3);
@@ -87,73 +93,79 @@
 
 .dark, .theme-dark, body.vscode-dark, body.vscode-high-contrast {
   color-scheme: dark;
-  --bg-canvas: #171a23;
-  --bg-surface-1: #1e222e;
-  --bg-surface-2: #252a38;
-  --bg-surface-3: #2f3648;
-  --border-subtle: #353c50;
-  --border-strong: #48516b;
-  --text-primary: #ece8e0;
-  --text-secondary: #b5bbc9;
-  --text-muted: #8d94a6;
+  --bg-canvas: #14161a;
+  --bg-surface-1: #1b1e24;
+  --bg-surface-2: #171a1f;
+  --bg-surface-3: #242831;
+  --border-subtle: #2c303a;
+  --border-strong: #3f4554;
+  --text-primary: #eae7e0;
+  --text-secondary: #bcc1ca;
+  --text-muted: #8b919c;
 
-  --accent-primary: #7ea4d4;
-  --accent-hover: #6891c6;
-  --accent-text: #141821;
-  --accent-ochre: #d4a15a;
-  --accent-entail: #7ea4d4;
+  --accent-primary: #c8ab6f;
+  --accent-hover: #d2bc8b;
+  --accent-text: #14161a;
+  --accent-ochre: #d2bc8b;
+  --accent-gilt: #d2bc8b;
+  --accent-entail: #8aa8c7;
 
-  --status-clear: #6ec297;
-  --status-clear-bg: rgba(110, 194, 151, 0.14);
-  --status-clear-border: rgba(110, 194, 151, 0.30);
-  --status-warn: #d4a15a;
-  --status-warn-bg: rgba(212, 161, 90, 0.14);
-  --status-warn-border: rgba(212, 161, 90, 0.30);
-  --status-avoid: #ee9aa8;
-  --status-avoid-bg: rgba(201, 86, 107, 0.15);
-  --status-avoid-border: rgba(201, 86, 107, 0.32);
+  --status-clear: #78b396;
+  --status-clear-bg: rgba(120, 179, 150, 0.13);
+  --status-clear-border: rgba(120, 179, 150, 0.34);
+  --status-warn: #d49068;
+  --status-warn-bg: rgba(212, 144, 104, 0.13);
+  --status-warn-border: rgba(212, 144, 104, 0.34);
+  --status-avoid: #df8e99;
+  --status-avoid-bg: rgba(223, 142, 153, 0.13);
+  --status-avoid-border: rgba(223, 142, 153, 0.36);
 
   /* RGB triplets for Tailwind opacity modifiers */
-  --bg-canvas-rgb: 23 26 35;
-  --bg-surface-1-rgb: 30 34 46;
-  --bg-surface-2-rgb: 37 42 56;
-  --bg-surface-3-rgb: 47 54 72;
-  --border-subtle-rgb: 53 60 80;
-  --border-strong-rgb: 72 81 107;
-  --text-primary-rgb: 236 232 224;
-  --text-secondary-rgb: 181 187 201;
-  --text-muted-rgb: 141 148 166;
-  --accent-primary-rgb: 126 164 212;
-  --accent-hover-rgb: 104 145 198;
-  --accent-text-rgb: 20 24 33;
-  --accent-ochre-rgb: 212 161 90;
-  --accent-entail-rgb: 126 164 212;
-  --status-clear-rgb: 110 194 151;
-  --status-warn-rgb: 212 161 90;
-  --status-avoid-rgb: 238 154 168;
+  --bg-canvas-rgb: 20 22 26;
+  --bg-surface-1-rgb: 27 30 36;
+  --bg-surface-2-rgb: 23 26 31;
+  --bg-surface-3-rgb: 36 40 49;
+  --border-subtle-rgb: 44 48 58;
+  --border-strong-rgb: 63 69 84;
+  --text-primary-rgb: 234 231 224;
+  --text-secondary-rgb: 188 193 202;
+  --text-muted-rgb: 139 145 156;
+  --accent-primary-rgb: 200 171 111;
+  --accent-hover-rgb: 210 188 139;
+  --accent-text-rgb: 20 22 26;
+  --accent-ochre-rgb: 210 188 139;
+  --accent-gilt-rgb: 210 188 139;
+  --accent-entail-rgb: 138 168 199;
+  --status-clear-rgb: 120 179 150;
+  --status-warn-rgb: 212 144 104;
+  --status-avoid-rgb: 223 142 153;
 
-  /* Tier 2 BFO Semiotics (13% Nocturne tint) */
-  --sigil-cont-fg: #dfb068;
-  --sigil-cont-bg: rgba(223, 176, 104, 0.13);
-  --sigil-cont-bd: rgba(223, 176, 104, 0.32);
-  --sigil-proc-fg: #7ea8d8;
-  --sigil-proc-bg: rgba(126, 168, 216, 0.13);
-  --sigil-proc-bd: rgba(126, 168, 216, 0.32);
-  --sigil-role-fg: #b298dc;
-  --sigil-role-bg: rgba(178, 152, 220, 0.13);
-  --sigil-role-bd: rgba(178, 152, 220, 0.32);
-  --sigil-gdc-fg: #6ec1cb;
-  --sigil-gdc-bg: rgba(110, 193, 203, 0.13);
-  --sigil-gdc-bd: rgba(110, 193, 203, 0.32);
-  --sigil-qual-fg: #d9919f;
-  --sigil-qual-bg: rgba(217, 145, 159, 0.13);
-  --sigil-qual-bd: rgba(217, 145, 159, 0.32);
-  --sigil-ind-fg: #78ba9a;
-  --sigil-ind-bg: rgba(120, 186, 154, 0.13);
-  --sigil-ind-bd: rgba(120, 186, 154, 0.32);
+  /* Tier 2 BFO Semiotics (Charcoal Slate) */
+  --sigil-cont-fg: #d2bc8b;
+  --sigil-cont-bg: rgba(210, 188, 139, 0.14);
+  --sigil-cont-bd: rgba(210, 188, 139, 0.38);
+  --sigil-proc-fg: #8aa8c7;
+  --sigil-proc-bg: rgba(138, 168, 199, 0.14);
+  --sigil-proc-bd: rgba(138, 168, 199, 0.36);
+  --sigil-role-fg: #b49dd1;
+  --sigil-role-bg: rgba(180, 157, 209, 0.14);
+  --sigil-role-bd: rgba(180, 157, 209, 0.36);
+  --sigil-gdc-fg: #7ab2b4;
+  --sigil-gdc-bg: rgba(122, 178, 180, 0.14);
+  --sigil-gdc-bd: rgba(122, 178, 180, 0.36);
+  --sigil-qual-fg: #cc94a2;
+  --sigil-qual-bg: rgba(204, 148, 162, 0.14);
+  --sigil-qual-bd: rgba(204, 148, 162, 0.36);
+  --sigil-ind-fg: #7eb398;
+  --sigil-ind-bg: rgba(126, 179, 152, 0.14);
+  --sigil-ind-bd: rgba(126, 179, 152, 0.36);
 
-  --graph-dot-color: rgba(141, 148, 166, 0.24);
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --graph-dot-color: rgba(234, 231, 224, 0.12);
+  --shadow-popover: 0 14px 36px -6px rgba(0, 0, 0, 0.56);
+
+  --paper-shadow-rgb: 11, 13, 17;
+  --paper-base-rgb: 20, 22, 26;
+  --paper-lit-rgb: 34, 38, 46;
 
   --bg-active-row: rgb(var(--accent-primary-rgb) / 0.18);
   --bg-active-drawer: var(--bg-surface-3);

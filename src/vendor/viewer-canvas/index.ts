@@ -22,4 +22,5 @@ export * from './ReadOnlyCommandPalette.js';
 export * from './graphBuilder.js';
 export * from './entityViewModel.js';
 export * from './diagramExport.js';
+export * from './PaperReliefBackdrop.js';
 export * from './ViewerOntologyCanvas.js';

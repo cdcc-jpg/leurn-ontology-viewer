@@ -98,6 +98,10 @@ import {
   computeDisjointnessBarriers,
   type DisjointnessBarrierInfo,
 } from './AxiomLensOverlay.js';
+import {
+  PaperReliefBackdrop,
+  type PaperReliefMode,
+} from './PaperReliefBackdrop.js';
 
 export type ViewerLayoutMode =
   | 'dag-tb'
@@ -120,6 +124,7 @@ export interface ViewerOntologyCanvasProps {
   ontologyKey?: string;
   focusRequest?: { iri: string; seq: number } | null;
   missingDefHighlightIris?: ReadonlySet<string> | null;
+  markSrc?: string;
 }
 
 type CanvasPopoverKind = 'camera3d' | 'display' | 'export' | null;
@@ -289,6 +294,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   ontologyKey,
   focusRequest = null,
   missingDefHighlightIris = null,
+  markSrc = './leurn-mark.png',
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 960, height: 640 });
@@ -345,6 +351,7 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
   const [dragMode3D, setDragMode3D] = useState<'orbit' | 'pan'>('orbit');
   const [isAutoOrbiting, setIsAutoOrbiting] = useState(false);
   const [edgeVisibility3D, setEdgeVisibility3D] = useState<'smart' | 'cross' | 'all'>('smart');
+  const [reliefMode, setReliefMode] = useState<PaperReliefMode>('embossed');
 
   const activeProfile = useMemo(
     () => resolveStratumProfile(activeProfileId),
@@ -2858,8 +2865,42 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
           </div>
         </div>
 
-        {/* Right Cluster: Compact Zoom & Fit (no range slider) */}
+        {/* Right Cluster: Relief Toggle + Compact Zoom & Fit (no range slider) */}
         <div className="flex items-center gap-1 shrink-0 pl-1.5 sm:pl-2 border-l border-subtle">
+          <div
+            role="group"
+            aria-label="Paper relief surface"
+            className="flex items-center bg-surface-1 border border-subtle rounded-[2px] shrink-0"
+          >
+            <button
+              type="button"
+              data-testid="canvas-relief-embossed"
+              aria-pressed={reliefMode === 'embossed'}
+              onClick={() => setReliefMode('embossed')}
+              title="Blind-embossed Limestone Paper / debossed Charcoal Slate relief"
+              className={`h-[22px] px-1.5 text-[11px] font-medium border-r border-subtle rounded-none whitespace-nowrap ${
+                reliefMode === 'embossed'
+                  ? 'bg-accent text-accent-text font-semibold'
+                  : 'text-secondary hover:text-primary hover:bg-surface-2'
+              }`}
+            >
+              {isCompactBar ? 'Emb' : 'Embossed'}
+            </button>
+            <button
+              type="button"
+              data-testid="canvas-relief-flat"
+              aria-pressed={reliefMode === 'flat'}
+              onClick={() => setReliefMode('flat')}
+              title="Flat dot-grid architectural surface"
+              className={`h-[22px] px-1.5 text-[11px] font-medium rounded-none whitespace-nowrap ${
+                reliefMode === 'flat'
+                  ? 'bg-accent text-accent-text font-semibold'
+                  : 'text-secondary hover:text-primary hover:bg-surface-2'
+              }`}
+            >
+              Flat
+            </button>
+          </div>
           <button
             type="button"
             data-testid="canvas-zoom-out"
@@ -2995,12 +3036,16 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
         onTouchCancel={handleTouchEnd}
         style={{
           touchAction: 'none',
-          backgroundImage: `radial-gradient(${tokens.graphDotColor} 1px, transparent 1px)`,
-          backgroundSize: `${Math.max(12, Math.round(22 * transform.zoom))}px ${Math.max(
-            12,
-            Math.round(22 * transform.zoom)
-          )}px`,
-          backgroundPosition: `${Math.round(transform.x)}px ${Math.round(transform.y)}px`,
+          ...(reliefMode === 'flat' && layoutMode !== 'cutaway-25d'
+            ? {
+                backgroundImage: `radial-gradient(${tokens.graphDotColor} 1px, transparent 1px)`,
+                backgroundSize: `${Math.max(12, Math.round(22 * transform.zoom))}px ${Math.max(
+                  12,
+                  Math.round(22 * transform.zoom)
+                )}px`,
+                backgroundPosition: `${Math.round(transform.x)}px ${Math.round(transform.y)}px`,
+              }
+            : {}),
           cursor: isDragging
             ? layoutMode === 'cutaway-25d'
               ? 'grabbing'
@@ -3009,10 +3054,15 @@ export const ViewerOntologyCanvas: React.FC<ViewerOntologyCanvasProps> = ({
             ? 'move'
             : 'grab',
         }}
-        className="relative flex-1 w-full min-w-0 min-h-0 overflow-hidden bg-canvas"
+        className={`relative flex-1 w-full min-w-0 min-h-0 overflow-hidden bg-canvas ${
+          reliefMode === 'flat' && layoutMode !== 'cutaway-25d' ? 'graph-grid' : ''
+        }`}
       >
+        <PaperReliefBackdrop theme={theme} relief={reliefMode} markSrc={markSrc} />
+
         {/* World Transform Layer */}
         <div
+          className="relative z-[1]"
           style={{
             position: 'absolute',
             left: 0,
