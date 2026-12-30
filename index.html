@@ -95,7 +95,60 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:760px;margin:48px auto;padding:0 24px;font-family:-apple-system,BlinkMacSystemFont,'Inter','SF Pro Text',system-ui,sans-serif;line-height:1.6;color:#252830;">
+        <header>
+          <h1>Leurn Ontology Viewer</h1>
+          <p>
+            Free, open-source (MIT), zero-upload browser visualiser for OWL 2, Turtle (<code>.ttl</code>),
+            RDF/XML (<code>.owl</code>, <code>.rdf</code>, <code>.xml</code>), JSON-LD (<code>.jsonld</code>),
+            and Manchester Syntax (<code>.omn</code>) ontologies. Built for Basic Formal Ontology
+            (BFO 2020, ISO/IEC 21838-2) class hierarchies, defined classes, object properties, and 2D/3D
+            stratified reality graphs.
+          </p>
+        </header>
+
+        <section>
+          <h2>Local-Only Browser Architecture</h2>
+          <p>
+            Every ontology file you open, drop, or paste is parsed strictly inside local browser memory.
+            Outbound network requests are blocked in production via a strict Content Security Policy
+            (<code>connect-src 'none'</code>), with zero server uploads, zero accounts, zero cookies,
+            and zero analytics trackers.
+          </p>
+        </section>
+
+        <section>
+          <h2>Key Capabilities</h2>
+          <ul>
+            <li><strong>Multi-format local parsing:</strong> Open local files up to 25 MB or paste snippets directly in Turtle, RDF/XML, OWL 2, JSON-LD, or Manchester Syntax.</li>
+            <li><strong>BFO 2020 stratified views:</strong> Switch between DAG, horizontal DAG LR, Strata 2D, Strata 3D reality decks, and Focus neighbourhood views with BFO 2020 category sigils.</li>
+            <li><strong>Axiom and property inspection:</strong> Browse Classes, Properties, and Individuals, isolate terms missing definitions, inspect equivalent classes, disjointness barriers, and read-only Manchester or Turtle frames.</li>
+            <li><strong>Diagram and documentation export:</strong> Export clean views and tables to SVG, PNG, Mermaid, CSV, and Markdown, or share privacy-safe links to built-in public samples.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Built-In Public Samples</h2>
+          <ul>
+            <li><strong>Consignment FX-204 (Precursor Triage):</strong> Dual-use chemical precursor and cold-chain inspection ontology with BFO 2020 sibling triads and strict defined classes.</li>
+            <li><strong>BFO 2020 Upper Ontology Starter:</strong> Core ISO/IEC 21838-2 continuant and occurrent hierarchy with IAO definitions, disjointness axioms, and BFO/RO properties.</li>
+            <li><strong>Cold-Chain Supply Batch:</strong> Synthetic OWL 2 example separating material entities, roles, qualities, processes, and information records.</li>
+          </ul>
+        </section>
+
+        <footer>
+          <p>
+            Enable JavaScript to launch the interactive canvas. Built by Clément Dhollande at
+            <a href="https://www.leurn.co/">Leurn Ltd</a> (UK Company No. 17063690).
+            Read about the full desktop suite at
+            <a href="https://www.leurn.co/ontology-workbench">Leurn Ontology Workbench</a>,
+            or inspect the MIT source code on
+            <a href="https://github.com/cdcc-jpg/leurn-ontology-viewer">GitHub</a>.
+          </p>
+        </footer>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
